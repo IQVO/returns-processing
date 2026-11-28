@@ -1,0 +1,20 @@
+{
+  "name": "com.warehouse.wms/returns-processing",
+  "version": "0.1.5",
+  "title": "Returns Processing MCP",
+  "description": "The reverse flow of goods: authorize a return against a shipped order line (RMA), receive and grade it (ReturnReceipt), decide what happens to it (Disposition) and hand restockable units back to inventory-storage as a staged line.",
+  "websiteUrl": "https://iqvo.github.io/returns-processing/",
+  "repository": {
+    "url": "https://github.com/IQVO/returns-processing",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://localhost:8010/api/mcp/returns-processing",
+      "protocolVersions": [
+        "2026-07-28"
+      ]
+    }
+  ]
+}

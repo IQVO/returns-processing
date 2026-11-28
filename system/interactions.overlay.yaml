@@ -1,0 +1,391 @@
+# Interactions of returns-processing (STANDARD.md Part B): every call this
+# context MAKES (technology + operation + business) and every event it
+# consumes (subscriptions).
+#
+# Outbound rest: three calls to the retail network's Vendor API
+# (vendor-connectivity, ADR 0012/0013), made only by the cmd/api network
+# return-advices poller (NETWORK_RETURNS_POLLER_ENABLED, default off). No
+# mcp/a2a interaction: the MCP server and the A2A agent are read-only and call
+# no sibling (CLAUDE.md hard rule 8). No live call to any warehouse sibling
+# (hard rule 4): their facts arrive as events (subscriptions).
+# Every domain event is published through the transactional outbox on the
+# integration topic AND mirrored on the analytics topic (ADR 0007).
+# ReturnAuthorizationRejected is declared but raised by no code path
+# (declaredNotRaised below).
+apiVersion: warehouse/interactions/v1
+application: ../application.yaml
+
+interactions:
+
+  # --- PollReturnAdvices (the network poll half of ADR 0012)
+  - id: poll-return-advices-call-poll-return-advices
+    technology: rest
+    operation:
+      asset: vendor-connectivity/openapi
+      id: pollReturnAdvices
+      effect: read
+      rest: { method: GET, path: /vendor/return-advices }
+    business:
+      capability: returns.network-advices
+      process: network-return-advice-intake
+      useCase: PollReturnAdvices
+      triggers:
+        - { kind: schedule, ref: returnsPoller, actor: system }
+      purpose: "Poll the network for the AUTHORIZED return advices addressed to this vendor's nodes and upsert them into the ReturnAdviceView copy (idempotent by authorizationId)."
+      criticality: degradable
+      onFailure: "the poll tick is logged as a warning and retried on the next tick; no advice is lost and the REST surface keeps serving"
+
+  # --- SubmitReturnOutcomes (the drain half of ADR 0012/0013)
+  - id: submit-return-outcomes-call-submit-return-outcome
+    technology: rest
+    operation:
+      asset: vendor-connectivity/openapi
+      id: submitReturnOutcome
+      effect: write
+      rest: { method: POST, path: /vendor/return-outcomes }
+    business:
+      capability: returns.network-advices
+      process: network-return-outcome-reporting
+      useCase: SubmitReturnOutcomes
+      triggers:
+        - { kind: schedule, ref: returnsPoller, actor: system }
+      purpose: "Report the graded outcome of a network return advice (restockable versus unsellable quantities per line) under an idempotency key derived from the authorizationId."
+      criticality: degradable
+      onFailure: "the outcome stays PENDING and is retried under the same key; a refusal the network does not release (or one still unreleased after 24 h) is recorded FAILED on the advice view"
+
+  - id: submit-return-outcomes-call-get-transaction
+    technology: rest
+    operation:
+      asset: vendor-connectivity/openapi
+      id: getTransaction
+      effect: read
+      rest: { method: GET, path: "/vendor/transactions/{transactionId}" }
+    business:
+      capability: returns.network-advices
+      process: network-return-outcome-reporting
+      useCase: SubmitReturnOutcomes
+      triggers:
+        - { kind: schedule, ref: returnsPoller, actor: system }
+      purpose: "Read the verdict of an accepted outcome submission (SUCCESS, FAILURE or still processing) to settle the advice's outcome state."
+      criticality: degradable
+      onFailure: "the outcome stays SUBMITTED and the transaction is read again on the next tick"
+
+  # --- AuthorizeReturn
+  - id: authorize-return-publish-return-authorized
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingEvents
+      effect: write
+      event: { channel: warehouse.returns-processing.events, type: com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorized }
+    business:
+      capability: returns.authorization
+      process: return-authorization
+      useCase: AuthorizeReturn
+      triggers:
+        - { kind: api, via: rest, ref: authorizeReturn, actor: "human:returns-operator" }
+      purpose: "Record that an RMA was authorized for a manifested order line inside the return window (quantity capped by the DispositionPolicy), as a ledger fact."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: authorize-return-publish-return-authorized-analytics
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingAnalytics
+      effect: write
+      event: { channel: warehouse.returns-processing.analytics, type: com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorized }
+    business:
+      capability: returns.authorization
+      process: return-authorization
+      useCase: AuthorizeReturn
+      triggers:
+        - { kind: api, via: rest, ref: authorizeReturn, actor: "human:returns-operator" }
+      purpose: "Analytics copy (same type, id and payload; only the dataschema stream differs): record that an RMA was authorized for a manifested order line inside the return window (quantity capped by the DispositionPolicy), as a ledger fact."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+
+  # --- OpenReturnReceipt
+  - id: open-return-receipt-publish-return-receipt-opened
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingEvents
+      effect: write
+      event: { channel: warehouse.returns-processing.events, type: com.warehouse.wms.returns-processing.returnreceipt.ReturnReceiptOpened }
+    business:
+      capability: returns.receipt
+      process: return-receipt
+      useCase: OpenReturnReceipt
+      triggers:
+        - { kind: api, via: rest, ref: openReturnReceipt, actor: "human:returns-operator" }
+      purpose: "Announce that returned goods arrived, each receipt line matched to an RMA line or explicitly UNEXPECTED."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: open-return-receipt-publish-return-receipt-opened-analytics
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingAnalytics
+      effect: write
+      event: { channel: warehouse.returns-processing.analytics, type: com.warehouse.wms.returns-processing.returnreceipt.ReturnReceiptOpened }
+    business:
+      capability: returns.receipt
+      process: return-receipt
+      useCase: OpenReturnReceipt
+      triggers:
+        - { kind: api, via: rest, ref: openReturnReceipt, actor: "human:returns-operator" }
+      purpose: "Analytics copy (same type, id and payload; only the dataschema stream differs): announce that returned goods arrived, each receipt line matched to an RMA line or explicitly UNEXPECTED."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: open-return-receipt-publish-unexpected-return-received
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingEvents
+      effect: write
+      event: { channel: warehouse.returns-processing.events, type: com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived }
+    business:
+      capability: returns.receipt
+      process: return-receipt
+      useCase: OpenReturnReceipt
+      triggers:
+        - { kind: api, via: rest, ref: openReturnReceipt, actor: "human:returns-operator" }
+      purpose: "Announce one received line that has no matching RMA so exception-management can open a problem-solve case (one event per UNEXPECTED line)."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: open-return-receipt-publish-unexpected-return-received-analytics
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingAnalytics
+      effect: write
+      event: { channel: warehouse.returns-processing.analytics, type: com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived }
+    business:
+      capability: returns.receipt
+      process: return-receipt
+      useCase: OpenReturnReceipt
+      triggers:
+        - { kind: api, via: rest, ref: openReturnReceipt, actor: "human:returns-operator" }
+      purpose: "Analytics copy (same type, id and payload; only the dataschema stream differs): announce one received line that has no matching RMA so exception-management can open a problem-solve case (one event per UNEXPECTED line)."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+
+  # --- InspectReturnLine
+  - id: inspect-return-line-publish-return-line-inspected
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingEvents
+      effect: write
+      event: { channel: warehouse.returns-processing.events, type: com.warehouse.wms.returns-processing.returnreceipt.ReturnLineInspected }
+    business:
+      capability: returns.inspection
+      process: return-inspection
+      useCase: InspectReturnLine
+      triggers:
+        - { kind: api, via: rest, ref: inspectReturnLine, actor: "human:returns-inspector" }
+      purpose: "Announce the grade (A, B, C or SCRAP) and reason codes recorded for a received return line, inspected exactly once."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: inspect-return-line-publish-return-line-inspected-analytics
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingAnalytics
+      effect: write
+      event: { channel: warehouse.returns-processing.analytics, type: com.warehouse.wms.returns-processing.returnreceipt.ReturnLineInspected }
+    business:
+      capability: returns.inspection
+      process: return-inspection
+      useCase: InspectReturnLine
+      triggers:
+        - { kind: api, via: rest, ref: inspectReturnLine, actor: "human:returns-inspector" }
+      purpose: "Analytics copy (same type, id and payload; only the dataschema stream differs): announce the grade (A, B, C or SCRAP) and reason codes recorded for a received return line, inspected exactly once."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: inspect-return-line-publish-disposition-decided
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingEvents
+      effect: write
+      event: { channel: warehouse.returns-processing.events, type: com.warehouse.wms.returns-processing.disposition.DispositionDecided }
+    business:
+      capability: returns.disposition
+      process: disposition-decision
+      useCase: InspectReturnLine
+      triggers:
+        - { kind: api, via: rest, ref: inspectReturnLine, actor: "human:returns-inspector" }
+      purpose: "Announce the policy outcome (RESTOCK, REFURBISH, LIQUIDATE, DISPOSE or RTV) decided for the inspected line, with the DispositionPolicy version used."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: inspect-return-line-publish-disposition-decided-analytics
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingAnalytics
+      effect: write
+      event: { channel: warehouse.returns-processing.analytics, type: com.warehouse.wms.returns-processing.disposition.DispositionDecided }
+    business:
+      capability: returns.disposition
+      process: disposition-decision
+      useCase: InspectReturnLine
+      triggers:
+        - { kind: api, via: rest, ref: inspectReturnLine, actor: "human:returns-inspector" }
+      purpose: "Analytics copy (same type, id and payload; only the dataschema stream differs): announce the policy outcome (RESTOCK, REFURBISH, LIQUIDATE, DISPOSE or RTV) decided for the inspected line, with the DispositionPolicy version used."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: inspect-return-line-publish-return-line-staged
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingEvents
+      effect: write
+      event: { channel: warehouse.returns-processing.events, type: com.warehouse.wms.returns-processing.disposition.ReturnLineStaged }
+    business:
+      capability: returns.disposition
+      process: restock-handover
+      useCase: InspectReturnLine
+      triggers:
+        - { kind: api, via: rest, ref: inspectReturnLine, actor: "human:returns-inspector" }
+      purpose: "Hand a RESTOCK line to inventory-storage as a staged line (raised once per RESTOCK disposition); the stow stays an RF action there."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: inspect-return-line-publish-return-line-staged-analytics
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingAnalytics
+      effect: write
+      event: { channel: warehouse.returns-processing.analytics, type: com.warehouse.wms.returns-processing.disposition.ReturnLineStaged }
+    business:
+      capability: returns.disposition
+      process: restock-handover
+      useCase: InspectReturnLine
+      triggers:
+        - { kind: api, via: rest, ref: inspectReturnLine, actor: "human:returns-inspector" }
+      purpose: "Analytics copy (same type, id and payload; only the dataschema stream differs): hand a RESTOCK line to inventory-storage as a staged line (raised once per RESTOCK disposition); the stow stays an RF action there."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+
+  # --- OverrideDisposition
+  - id: override-disposition-publish-disposition-decided
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingEvents
+      effect: write
+      event: { channel: warehouse.returns-processing.events, type: com.warehouse.wms.returns-processing.disposition.DispositionDecided }
+    business:
+      capability: returns.disposition
+      process: disposition-override
+      useCase: OverrideDisposition
+      triggers:
+        - { kind: api, via: rest, ref: overrideDisposition, actor: "human:returns-supervisor" }
+      purpose: "Announce the superseding Disposition created by an explained operator override (carries supersedes and reason)."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: override-disposition-publish-disposition-decided-analytics
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingAnalytics
+      effect: write
+      event: { channel: warehouse.returns-processing.analytics, type: com.warehouse.wms.returns-processing.disposition.DispositionDecided }
+    business:
+      capability: returns.disposition
+      process: disposition-override
+      useCase: OverrideDisposition
+      triggers:
+        - { kind: api, via: rest, ref: overrideDisposition, actor: "human:returns-supervisor" }
+      purpose: "Analytics copy (same type, id and payload; only the dataschema stream differs): announce the superseding Disposition created by an explained operator override (carries supersedes and reason)."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: override-disposition-publish-return-line-staged
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingEvents
+      effect: write
+      event: { channel: warehouse.returns-processing.events, type: com.warehouse.wms.returns-processing.disposition.ReturnLineStaged }
+    business:
+      capability: returns.disposition
+      process: restock-handover
+      useCase: OverrideDisposition
+      triggers:
+        - { kind: api, via: rest, ref: overrideDisposition, actor: "human:returns-supervisor" }
+      purpose: "Hand the line to inventory-storage as a staged line when the override outcome is RESTOCK (idempotent downstream on the new disposition id)."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+  - id: override-disposition-publish-return-line-staged-analytics
+    technology: event.publish
+    operation:
+      asset: returns-processing/asyncapi
+      id: receiveReturnsProcessingAnalytics
+      effect: write
+      event: { channel: warehouse.returns-processing.analytics, type: com.warehouse.wms.returns-processing.disposition.ReturnLineStaged }
+    business:
+      capability: returns.disposition
+      process: restock-handover
+      useCase: OverrideDisposition
+      triggers:
+        - { kind: api, via: rest, ref: overrideDisposition, actor: "human:returns-supervisor" }
+      purpose: "Analytics copy (same type, id and payload; only the dataschema stream differs): hand the line to inventory-storage as a staged line when the override outcome is RESTOCK (idempotent downstream on the new disposition id)."
+      criticality: best-effort
+      onFailure: "outbox-retry"
+
+declaredNotRaised:
+  - channel: warehouse.returns-processing.events
+    type: com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationRejected
+    reason: "Declared and encodable (domain event, outbox payload mapping, encoder) but no use case calls the rejecting transition at v0.1.5 (Reject appears only in tests; there is no RejectReturn use case, AuthorizeReturn persists and publishes nothing on a refusal and POST /returns answers 409); the spec says \"Not raised today\"."
+  - channel: warehouse.returns-processing.analytics
+    type: com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationRejected
+    reason: "Analytics twin of the same type; the outbox mirrors only events a use case raised, and none raises ReturnAuthorizationRejected at v0.1.5 (see the integration-channel entry)."
+
+subscriptions:
+
+  - id: consume-product-master-receive-product-events
+    operation:
+      asset: product-master/asyncapi
+      id: receiveProductEvents
+      consumerOperation: consumeProductMasterEvents
+      event:
+        channel: warehouse.product-master.events
+        types:
+          - com.warehouse.wms.product-master.product.ProductClassified
+    business:
+      capability: returns.product-classification
+      process: product-classification-tracking
+      useCases: [ApplyProductClassification]
+      purpose: "Keep the product_classifications local copy (hazmat flag, DOT hazard class, temperature class, versioned per SKU) that the DispositionPolicy keys its outcome on."
+
+  - id: consume-order-management-consume-order-management-events
+    operation:
+      asset: order-management/asyncapi
+      id: consumeOrderManagementEvents
+      consumerOperation: consumeOrderManagementEvents
+      event:
+        channel: warehouse.order-management.events
+        types:
+          - com.warehouse.wes.order-management.order.OrderAllocated
+          - com.warehouse.wes.order-management.order.OrderPartiallyAllocated
+    business:
+      capability: returns.allocated-order-lines
+      process: allocated-line-tracking
+      useCases: [ApplyAllocations]
+      purpose: "Keep the allocated_order_lines local copy (order id, line number, SKU) that a return authorization is checked against."
+
+  - id: consume-fulfillment-execution-consume-fulfillment-integration-events
+    operation:
+      asset: fulfillment-execution/asyncapi
+      id: consumeFulfillmentIntegrationEvents
+      consumerOperation: consumeFulfillmentEvents
+      event:
+        channel: warehouse.fulfillment.events
+        types:
+          - com.warehouse.wes.fulfillment-execution.package.PackageManifested
+    business:
+      capability: returns.shipped-work-units
+      process: shipped-line-tracking
+      useCases: [ApplyManifest]
+      purpose: "Keep the manifested_work_units local copy (the shipped fact per order line) so a return is authorizable only against a line that provably shipped."
