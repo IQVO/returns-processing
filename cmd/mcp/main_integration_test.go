@@ -101,7 +101,7 @@ func TestMCPAgainstPostgresReadsWhatTheAPIWroteAndNeverWrites(t *testing.T) {
 		if err != nil || res.IsError {
 			t.Fatalf("%s: err=%v res=%+v", name, err, res)
 		}
-		return res.StructuredContent.(map[string]any)
+		return plainJSON(res.StructuredContent.(map[string]any))
 	}
 	if r := call("get_return", map[string]any{"rma_id": rma.ID()}); r["status"] != "AUTHORIZED" ||
 		r["order_id"] != "ord-7c9e" || r["work_unit"] != "ord-7c9e-line-3" || r["quantity"] != float64(2) {
