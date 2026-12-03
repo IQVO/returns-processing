@@ -126,12 +126,15 @@ func TestSurface_PromptListedAndGet(t *testing.T) {
 		t.Errorf("SOP text still carries the unsubstituted placeholder")
 	}
 
-	// A missing argument degrades to the placeholder, never to a hidden call.
-	noArg, err := h.session.GetPrompt(ctx, &sdk.GetPromptParams{Name: "triage_return"})
-	if err != nil {
-		t.Fatalf("get prompt without arguments: %v", err)
-	}
-	if plain := noArg.Messages[0].Content.(*sdk.TextContent).Text; !strings.Contains(plain, "<rmaId>") {
-		t.Errorf("SOP without an argument should carry the <rmaId> placeholder")
+	// go-sdk 1.9 validates required prompt arguments at the protocol level: a
+
+	// call without one is rejected before the handler runs, so the handler's
+
+	// placeholder path is no longer reachable through prompts/get.
+
+	if _, err := h.session.GetPrompt(ctx, &sdk.GetPromptParams{Name: "triage_return"}); err == nil || !strings.Contains(err.Error(), "missing required argument") {
+
+		t.Errorf("get prompt without arguments: want the protocol's missing-required-argument error, got %v", err)
+
 	}
 }
