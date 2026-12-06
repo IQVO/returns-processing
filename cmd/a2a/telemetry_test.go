@@ -98,6 +98,17 @@ func TestRouterLogCarriesTheServerSpanTraceID(t *testing.T) {
 	}
 }
 
+func TestRouterDoesNotTraceTheLivenessProbe(t *testing.T) {
+	restoreGlobals(t)
+	recorder := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	router := newObservedAgent(slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)))
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
+	}
+}
+
 func TestRouterDoesNotLogTheLivenessProbe(t *testing.T) {
 	var buf bytes.Buffer
 	newObservedAgent(slog.New(slog.NewJSONHandler(&buf, nil))).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
@@ -115,9 +126,11 @@ func TestNewAgent_EmitsStandardHTTPServerMetrics(t *testing.T) {
 	router := newObservedAgent(nil)
 
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	// /healthz passes through the duration middleware unrecorded (probe
+	// noise), so the public agent card route carries the assertion.
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/agent-card.json", nil))
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /healthz = %d, want 200", rec.Code)
+		t.Fatalf("GET /.well-known/agent-card.json = %d, want 200", rec.Code)
 	}
 
 	var rm metricdata.ResourceMetrics

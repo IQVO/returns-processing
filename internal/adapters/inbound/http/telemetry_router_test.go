@@ -100,7 +100,7 @@ func TestRouter_RequestProducesTheDurationHistogramLabelledWithTheRoutePattern(t
 	}
 }
 
-func TestRouter_HealthzIsUnchangedAndStillMeasured(t *testing.T) {
+func TestRouter_HealthzIsUnchangedAndNotMeasured(t *testing.T) {
 	reader := installManualReader(t)
 	router := newRESTRouter(nil)
 
@@ -109,8 +109,21 @@ func TestRouter_HealthzIsUnchangedAndStillMeasured(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != "{\"status\":\"ok\"}\n" {
 		t.Fatalf("GET /healthz = %d %q, want 200 {\"status\":\"ok\"}", rec.Code, rec.Body.String())
 	}
-	if len(durationPoints(t, reader)) != 1 {
-		t.Errorf("/healthz produced no %s", requestDurationMetric)
+	if points := durationPoints(t, reader); len(points) != 0 {
+		t.Errorf("/healthz produced %d %s data points, want none: probes stay out of the RED histogram", len(points), requestDurationMetric)
+	}
+}
+
+// The kubelet probes /healthz every few seconds; those hits must not mint
+// server spans.
+func TestRouter_HealthzProducesNoServerSpan(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+	newRESTRouter(nil).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
 	}
 }
 
@@ -118,17 +131,20 @@ func TestReportsRouter_RequestProducesTheDurationHistogram(t *testing.T) {
 	reader := installManualReader(t)
 	router := inboundhttp.NewReportsRouter(&inboundhttp.ReportsServer{ServiceName: "returns-reports-test"})
 
+	// /healthz is excluded from the duration histogram (probe noise), so a
+	// report route carries the assertion: a malformed range is a clean 400
+	// problem answer that never touches the reader.
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /healthz = %d, want 200", rec.Code)
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/reports/disposition-mix?from=not-a-date", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("GET /reports/disposition-mix?from=not-a-date = %d, want 400", rec.Code)
 	}
 	points := durationPoints(t, reader)
 	if len(points) != 1 {
 		t.Fatalf("%s not emitted by the reports router (%d points)", requestDurationMetric, len(points))
 	}
-	if got := attrString(points[0], "http.route"); got != "/healthz" {
-		t.Errorf("http.route = %q, want /healthz", got)
+	if got := attrString(points[0], "http.route"); got != "/reports/disposition-mix" {
+		t.Errorf("http.route = %q, want /reports/disposition-mix", got)
 	}
 }
 
