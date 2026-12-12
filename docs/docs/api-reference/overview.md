@@ -10,7 +10,7 @@ sidebar_position: 1
 
 | Interface | Source of truth | Notes |
 | --- | --- | --- |
-| REST | `apis/openapi.yaml` (OpenAPI 3.0.3, version 1.0.0) | The pages under *REST* are generated from the spec with `npm run gen-api-docs`; do not edit them by hand. Servers declared in the spec: `http://localhost:8080` (local) and `http://localhost:8000/api/returns-processing` (Kong in the local kind cluster; not wired in `warehouse-infra` yet). |
+| REST | `apis/openapi.yaml` (OpenAPI 3.0.3, version 1.0.0) | The pages under *REST* are generated from the spec with `npm run gen-api-docs`; do not edit them by hand. Servers declared in the spec: `http://localhost:8080` (local) and `http://localhost:8000/api/returns-processing` (Kong in the local k3s cluster; not wired in `warehouse-infra` yet). |
 | Events | `apis/asyncapi.yaml` | Summarised on the [event catalogue](/docs/api-reference/events); every field on [Domain events](/docs/ddd/domain-events). |
 | MCP | `internal/adapters/inbound/mcp` | `cmd/mcp`, Streamable HTTP on `:8090` at `/mcp`: read-only tools `get_return`, `list_returns_by_order`, `get_disposition_policy` ([MCP tools](/docs/mcp/tools)). Writes stay on REST. |
 
