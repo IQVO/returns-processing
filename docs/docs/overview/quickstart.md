@@ -13,7 +13,7 @@ REST. Everything here uses the real runtime — there is no in-memory mode.
 ## Prerequisites
 
 - Go 1.27+ (the module's toolchain), Docker for the database,
-- a Kafka broker you may point `KAFKA_BROKERS` at (the fleet kind cluster's, or any local one).
+- a Kafka broker you may point `KAFKA_BROKERS` at (the fleet k3s cluster's, or any local one).
   `docker-compose.yml` in the repo root starts only Postgres; Kafka comes from your environment.
 
 ## Make targets
