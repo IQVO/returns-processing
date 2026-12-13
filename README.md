@@ -142,7 +142,8 @@ in a runtime binary), `kafka_writer_topic_fitness_test.go`,
 
 ## Domain events
 
-All published events — `ReturnAuthorized`, `ReturnReceiptOpened`,
+All published events — `ReturnAuthorized`, `ReturnAuthorizationReceived`,
+`ReturnAuthorizationClosed`, `ReturnReceiptOpened`,
 `ReturnLineInspected`, `UnexpectedReturnReceived`, `DispositionDecided`,
 `ReturnLineStaged` (and `ReturnAuthorizationRejected`, which the catalogue
 declares but no use case raises today) — go

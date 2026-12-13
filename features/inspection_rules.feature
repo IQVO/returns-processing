@@ -90,3 +90,15 @@ Feature: Inspect a received line (documentation-derived)
       | LineNo        | 2         |
       | SKU           | SKU-7777  |
       | Quantity      | 2         |
+
+  Scenario: Grading the last matched line closes the RMA the receipt moved to RECEIVED
+    When a GET request is sent to "/returns/rma-0001"
+    Then the response field "status" is RECEIVED
+    When a POST request is sent to "/receipts/rcpt-0001/lines/1/inspections" with key "insp-close-1" and the JSON body {"grade":"A","quantity":3}
+    Then the response status is 200
+    And the published rma events are ReturnAuthorized,ReturnAuthorizationReceived,ReturnAuthorizationClosed
+    When a GET request is sent to "/returns/rma-0001"
+    Then the response field "status" is CLOSED
+    And the response field "version" is 3
+    When a POST request is sent to "/returns" with key "again-2" and the JSON body {"orderId":"ord-7","lineNo":2,"sku":"SKU-1001","quantity":1,"siteId":"SITE1","reasonCode":"DAMAGED"}
+    Then the response status is 201

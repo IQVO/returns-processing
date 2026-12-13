@@ -19,6 +19,8 @@ const (
 	keySKU       = "sku"
 	keyQuantity  = "quantity"
 	keySiteID    = "site_id"
+	keyOrderID   = "order_id"
+	keyReceived  = "received_at"
 )
 
 // envelope is the persisted payload shape of every outbox row: the domain
@@ -61,7 +63,7 @@ func RMAPayload(e returnauthorization.Event) ([]byte, error) {
 	case returnauthorization.ReturnAuthorized:
 		return build(ev.EventName(), map[string]any{
 			keyRMAID:         ev.RMA,
-			"order_id":       ev.OrderRef.OrderID().String(),
+			keyOrderID:       ev.OrderRef.OrderID().String(),
 			keyLineNo:        ev.OrderRef.LineNo(),
 			keySKU:           ev.SKU,
 			keyQuantity:      ev.Quantity,
@@ -73,12 +75,32 @@ func RMAPayload(e returnauthorization.Event) ([]byte, error) {
 	case returnauthorization.ReturnAuthorizationRejected:
 		return build(ev.EventName(), map[string]any{
 			keyRMAID:         ev.RMA,
-			"order_id":       ev.OrderRef.OrderID().String(),
+			keyOrderID:       ev.OrderRef.OrderID().String(),
 			keyLineNo:        ev.OrderRef.LineNo(),
 			keySKU:           ev.SKU,
 			keyQuantity:      ev.Quantity,
 			"rejection_code": string(ev.RejectionCode),
 			"rejected_at":    ev.RejectedAt.Format(time.RFC3339),
+		})
+	case returnauthorization.ReturnAuthorizationReceived:
+		return build(ev.EventName(), map[string]any{
+			keyRMAID:    ev.RMA,
+			keyOrderID:  ev.OrderRef.OrderID().String(),
+			keyLineNo:   ev.OrderRef.LineNo(),
+			keySKU:      ev.SKU,
+			keyQuantity: ev.Quantity,
+			keySiteID:   ev.Site,
+			keyReceived: ev.Received.Format(time.RFC3339),
+		})
+	case returnauthorization.ReturnAuthorizationClosed:
+		return build(ev.EventName(), map[string]any{
+			keyRMAID:    ev.RMA,
+			keyOrderID:  ev.OrderRef.OrderID().String(),
+			keyLineNo:   ev.OrderRef.LineNo(),
+			keySKU:      ev.SKU,
+			keyQuantity: ev.Quantity,
+			keySiteID:   ev.Site,
+			"closed_at": ev.Closed.Format(time.RFC3339),
 		})
 	default:
 		return nil, fmt.Errorf("outbox: unknown rma event %T", e)
@@ -118,12 +140,12 @@ func ReceiptPayload(e returnreceipt.Event) ([]byte, error) {
 		})
 	case returnreceipt.UnexpectedReturnReceived:
 		return build(ev.EventName(), map[string]any{
-			keyReceiptID:  ev.Receipt,
-			keyLineNo:     ev.LineNo,
-			keySKU:        ev.SKU,
-			keyQuantity:   ev.Quantity,
-			keySiteID:     ev.SiteID,
-			"received_at": ev.Received.Format(time.RFC3339),
+			keyReceiptID: ev.Receipt,
+			keyLineNo:    ev.LineNo,
+			keySKU:       ev.SKU,
+			keyQuantity:  ev.Quantity,
+			keySiteID:    ev.SiteID,
+			keyReceived:  ev.Received.Format(time.RFC3339),
 		})
 	default:
 		return nil, fmt.Errorf("outbox: unknown receipt event %T", e)
@@ -156,7 +178,7 @@ func DispositionPayload(e disposition.Event) ([]byte, error) {
 			keySKU:           ev.SKU,
 			keyQuantity:      ev.Quantity,
 			"condition":      ev.Condition,
-			"received_at":    ev.ReceivedAt.Format(time.RFC3339),
+			keyReceived:      ev.ReceivedAt.Format(time.RFC3339),
 			keyRMAID:         nullable(ev.RMAID),
 			"disposition_id": ev.Disposition,
 			keySiteID:        ev.SiteID,

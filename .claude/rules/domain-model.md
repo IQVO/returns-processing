@@ -29,6 +29,7 @@ Read models (projections, never aggregates): allocated order lines, manifested w
 ## Domain events
 
 - `ReturnAuthorized` / `ReturnAuthorizationRejected` — RMA decided.
+- `ReturnAuthorizationReceived` / `ReturnAuthorizationClosed` — the receipt moved the RMA to RECEIVED / its last matched line was graded (ADR 0014).
 - `ReturnReceiptOpened` — arrival matched to an RMA (or opened with unexpected lines).
 - `ReturnLineInspected` — grade and reason codes recorded.
 - `DispositionDecided` — policy outcome for a line.

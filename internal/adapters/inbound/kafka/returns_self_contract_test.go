@@ -28,6 +28,8 @@ var selfCatalog = []struct {
 }{
 	{outbox.AggregRMA, "ReturnAuthorized"},
 	{outbox.AggregRMA, "ReturnAuthorizationRejected"},
+	{outbox.AggregRMA, "ReturnAuthorizationReceived"},
+	{outbox.AggregRMA, "ReturnAuthorizationClosed"},
 	{outbox.AggregReceipt, "ReturnReceiptOpened"},
 	{outbox.AggregReceipt, "ReturnLineInspected"},
 	{outbox.AggregReceipt, "UnexpectedReturnReceived"},

@@ -74,7 +74,7 @@ func TestAuthorizeRaisesEvent(t *testing.T) {
 }
 
 // The happy path continues: AUTHORIZED -> RECEIVED -> CLOSED, +1 version per
-// transition, no new events (the receipt's own event carries the arrival).
+// transition, each raising its own fact (ADR 0014).
 func TestReceiveCloseTransitions(t *testing.T) {
 	r := requested(t)
 	if err := r.Authorize(facts()); err != nil {
@@ -95,8 +95,87 @@ func TestReceiveCloseTransitions(t *testing.T) {
 	if r.Version() != 3 {
 		t.Fatalf("version = %d, want 3", r.Version())
 	}
-	if evs := r.DomainEvents(); len(evs) != 1 {
-		t.Fatalf("events = %d, want still one (the authorization)", len(evs))
+	if evs := r.DomainEvents(); len(evs) != 3 {
+		t.Fatalf("events = %d, want three (authorized, received, closed)", len(evs))
+	}
+}
+
+// MarkReceived raises one ReturnAuthorizationReceived carrying the RMA's
+// identity, the arrival instant (UTC) and the version AFTER the transition.
+func TestMarkReceivedRaisesEvent(t *testing.T) {
+	r := authorized(t)
+	at := time.Date(2026, 10, 22, 14, 5, 0, 0, time.FixedZone("BRT", -3*3600))
+	if err := r.MarkReceived(at); err != nil {
+		t.Fatalf("MarkReceived: %v", err)
+	}
+	evs := r.DomainEvents()
+	if len(evs) != 2 || evs[1].EventName() != "ReturnAuthorizationReceived" {
+		t.Fatalf("events = %v, want authorized then ReturnAuthorizationReceived", evs)
+	}
+	got, ok := evs[1].(ReturnAuthorizationReceived)
+	if !ok {
+		t.Fatalf("event 2 is %T", evs[1])
+	}
+	if got.RMAID() != "rma-1" || got.RMAVersion() != 2 || !got.OccurredAt().Equal(at) {
+		t.Fatalf("header = %s v%d at %v", got.RMAID(), got.RMAVersion(), got.OccurredAt())
+	}
+	if got.OrderRef.WorkUnit() != workUty || got.SKU != "SKU-1" || got.Quantity != 2 || got.Site != "WH1" {
+		t.Fatalf("ReturnAuthorizationReceived = %+v", got)
+	}
+	if got.Received.Location() != time.UTC || !got.Received.Equal(at) {
+		t.Fatalf("Received = %v, want %v in UTC", got.Received, at)
+	}
+}
+
+// Close raises one ReturnAuthorizationClosed after the receive fact.
+func TestCloseRaisesEvent(t *testing.T) {
+	r := authorized(t)
+	if err := r.MarkReceived(now.Add(time.Hour)); err != nil {
+		t.Fatalf("MarkReceived: %v", err)
+	}
+	at := time.Date(2026, 10, 23, 10, 0, 0, 0, time.FixedZone("BRT", -3*3600))
+	if err := r.Close(at); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	evs := r.DomainEvents()
+	if len(evs) != 3 || evs[2].EventName() != "ReturnAuthorizationClosed" {
+		t.Fatalf("events = %v, want a trailing ReturnAuthorizationClosed", evs)
+	}
+	got, ok := evs[2].(ReturnAuthorizationClosed)
+	if !ok {
+		t.Fatalf("event 3 is %T", evs[2])
+	}
+	if got.RMAID() != "rma-1" || got.RMAVersion() != 3 || !got.OccurredAt().Equal(at) {
+		t.Fatalf("header = %s v%d at %v", got.RMAID(), got.RMAVersion(), got.OccurredAt())
+	}
+	if got.OrderRef.WorkUnit() != workUty || got.SKU != "SKU-1" || got.Quantity != 2 || got.Site != "WH1" {
+		t.Fatalf("ReturnAuthorizationClosed = %+v", got)
+	}
+	if got.Closed.Location() != time.UTC || !got.Closed.Equal(at) {
+		t.Fatalf("Closed = %v, want %v in UTC", got.Closed, at)
+	}
+}
+
+// A refused transition raises nothing and leaves version and status alone.
+func TestRefusedTransitionsRaiseNoEvent(t *testing.T) {
+	r := authorized(t)
+	if err := r.Close(now); !errors.Is(err, ErrNotReceived) {
+		t.Fatalf("Close on AUTHORIZED = %v", err)
+	}
+	if err := r.MarkReceived(time.Time{}); !errors.Is(err, ErrNoTimestamp) {
+		t.Fatalf("MarkReceived zero time = %v", err)
+	}
+	if err := r.MarkReceived(now); err != nil {
+		t.Fatalf("MarkReceived: %v", err)
+	}
+	if err := r.MarkReceived(now); !errors.Is(err, ErrNotAuthorized) {
+		t.Fatalf("second MarkReceived = %v", err)
+	}
+	if err := r.Close(time.Time{}); !errors.Is(err, ErrNoTimestamp) {
+		t.Fatalf("Close zero time = %v", err)
+	}
+	if n, v := len(r.DomainEvents()), r.Version(); n != 2 || v != 2 {
+		t.Fatalf("after refusals: %d events, version %d; want 2, 2", n, v)
 	}
 }
 

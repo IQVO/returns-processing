@@ -121,7 +121,7 @@ func TestAnalyticsConsumerProjectsTheFiveKinds(t *testing.T) {
 	}
 }
 
-// The two authorization events are mirrored on the topic but projected by
+// The four authorization events are mirrored on the topic but projected by
 // nothing: they are acknowledged and ignored, not dead-lettered.
 func TestAnalyticsConsumerIgnoresUnprojectedTypes(t *testing.T) {
 	at := time.Date(2026, 10, 21, 10, 0, 0, 0, time.UTC)
@@ -134,6 +134,15 @@ func TestAnalyticsConsumerIgnoresUnprojectedTypes(t *testing.T) {
 		analyticsEnvelope(t, "a2", analyticsEntityRMA, "ReturnAuthorizationRejected", "rma-2", at, map[string]any{
 			"rma_id": "rma-2", "order_id": "ord-1", "line_no": 2, "sku": "SKU-9", "quantity": 5,
 			"rejection_code": "LINE_NOT_MANIFESTED", "rejected_at": at.Format(time.RFC3339),
+		}),
+		// ADR 0014: the lifecycle facts answer no report either.
+		analyticsEnvelope(t, "a3", analyticsEntityRMA, "ReturnAuthorizationReceived", "rma-1", at, map[string]any{
+			"rma_id": "rma-1", "order_id": "ord-1", "line_no": 1, "sku": "SKU-1", "quantity": 2,
+			"site_id": "SITE-1", "received_at": at.Format(time.RFC3339),
+		}),
+		analyticsEnvelope(t, "a4", analyticsEntityRMA, "ReturnAuthorizationClosed", "rma-1", at, map[string]any{
+			"rma_id": "rma-1", "order_id": "ord-1", "line_no": 1, "sku": "SKU-1", "quantity": 2,
+			"site_id": "SITE-1", "closed_at": at.Format(time.RFC3339),
 		}),
 	}
 	proj := newFakeProjection()

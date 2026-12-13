@@ -92,8 +92,10 @@ sequenceDiagram
 
 A line that is neither matched nor unexpected (no kind, or a kind with a
 blank/absent counterpart) is refused by the constructor — there is no
-silent third state. v1 does not move the RMA to RECEIVED here: the receipt
-carries the arrival fact.
+silent third state. In the same transaction each AUTHORIZED RMA a matched line
+names moves to RECEIVED (`ReturnAuthorizationReceived`, ADR 0014); an unknown
+RMA id (a network advice) or an RMA in any other status is left alone and the
+receipt still opens.
 
 ## Inspect, decide, stage
 
@@ -189,9 +191,9 @@ sequenceDiagram
     DB-->>RP: counted from return_line_facts over the window
 ```
 
-Five of the seven event types fold into the model (`ReturnReceiptOpened`,
+Five of the nine event types fold into the model (`ReturnReceiptOpened`,
 `UnexpectedReturnReceived`, `ReturnLineInspected`, `DispositionDecided`,
-`ReturnLineStaged`); the two authorization twins are ignored by the
+`ReturnLineStaged`); the four authorization twins are ignored by the
 projector. Deterministic poison is dead-lettered to
 `warehouse.returns-processing.analytics.dlq`
 ([ADR 0007](/docs/adr/0007-analytics-read-side)).

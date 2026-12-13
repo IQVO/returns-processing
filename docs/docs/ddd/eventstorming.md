@@ -105,9 +105,11 @@ flowchart TB
   catalogue entry exist (ADR 0004), but v1 decides synchronously in one
   transaction and a refusal persists nothing; the event gains a publisher
   with a future async decision path (ADR 0002 keeps `REQUESTED` for it).
-- *RMA closed by the service* — `MarkReceived`/`Close` exist on the
-  aggregate with repository support, but no v1 use case transitions an RMA
-  past AUTHORIZED; the receipt carries the arrival fact instead.
+- *RMA closed by an operator or on a quantity rule* — the receipt moves the
+  RMA to RECEIVED and grading the last matched line closes it (ADR 0014),
+  but there is no operator close and no "sum of inspected >= authorized"
+  rule: a short return still closes, and a second parcel for the same RMA
+  does not reopen it.
 - *Restock completed* — the stow is inventory-storage's RF action; its
   `ItemStowed` is on its integration topic (its ADR 0043), and consuming it here is the planned loop
   closure (ADR 0001/0003).

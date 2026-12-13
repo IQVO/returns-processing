@@ -60,3 +60,32 @@ type ReturnAuthorizationRejected struct {
 
 // EventName returns "ReturnAuthorizationRejected".
 func (ReturnAuthorizationRejected) EventName() string { return "ReturnAuthorizationRejected" }
+
+// ReturnAuthorizationReceived is raised by MarkReceived: the goods of an
+// authorized return arrived (ADR 0014). Received is the arrival instant.
+type ReturnAuthorizationReceived struct {
+	Header
+	OrderRef shared.OrderLineRef
+	SKU      string
+	Quantity int64
+	Site     string
+	Received time.Time
+}
+
+// EventName returns "ReturnAuthorizationReceived".
+func (ReturnAuthorizationReceived) EventName() string { return "ReturnAuthorizationReceived" }
+
+// ReturnAuthorizationClosed is raised by Close: every matched line of the
+// receipt that carried the goods is dispositioned (ADR 0014). Closed is the
+// instant the RMA reached its terminal state.
+type ReturnAuthorizationClosed struct {
+	Header
+	OrderRef shared.OrderLineRef
+	SKU      string
+	Quantity int64
+	Site     string
+	Closed   time.Time
+}
+
+// EventName returns "ReturnAuthorizationClosed".
+func (ReturnAuthorizationClosed) EventName() string { return "ReturnAuthorizationClosed" }

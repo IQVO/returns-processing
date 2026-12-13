@@ -31,13 +31,18 @@ type ReturnReceiptInput struct {
 // 0002): one parcel, one site, every line matched to an RMA or explicitly
 // unexpected. ReturnReceiptOpened — and one UnexpectedReturnReceived per
 // unexpected line, which exception-management opens a case on — publishes in
-// the same unit of work as the save.
+// the same unit of work as the save. With RMAs wired, the same unit also
+// moves each AUTHORIZED RMA the matched lines name to RECEIVED (ADR 0014).
 type OpenReturnReceipt struct {
 	Receipts   ports.ReturnReceiptRepo
 	Events     ports.EventPublisher
 	IDs        ports.IDGen
 	Clock      ports.Clock
 	UnitOfWork ports.UnitOfWork // nil = unwrapped
+	// RMAs is the ADR 0014 seam: when set, the goods' arrival moves each
+	// AUTHORIZED RMA the matched lines name to RECEIVED in the same unit of
+	// work. Nil (tests, BDD) leaves the RMA untouched.
+	RMAs ports.ReturnAuthorizationRepo
 }
 
 // Execute opens the receipt and returns it (version 1).
@@ -74,7 +79,13 @@ func (uc *OpenReturnReceipt) Execute(ctx context.Context, in ReturnReceiptInput)
 		if err := uc.Receipts.Save(ctx, r); err != nil {
 			return err
 		}
-		return uc.Events.PublishReceiptEvents(ctx, r.DomainEvents()...)
+		if err := uc.Events.PublishReceiptEvents(ctx, r.DomainEvents()...); err != nil {
+			return err
+		}
+		if uc.RMAs == nil {
+			return nil
+		}
+		return receiveRMAs(ctx, uc.RMAs, uc.Events, r, r.OpenedAt())
 	}); err != nil {
 		return nil, err
 	}

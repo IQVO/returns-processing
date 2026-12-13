@@ -59,6 +59,22 @@ func itRejected(t *testing.T) returnauthorization.ReturnAuthorizationRejected {
 	}
 }
 
+func itReceived(t *testing.T) returnauthorization.ReturnAuthorizationReceived {
+	return returnauthorization.ReturnAuthorizationReceived{
+		Header:   returnauthorization.Header{RMA: "rma-1", Version: 2, At: at(10, 0)},
+		OrderRef: orderLine(t, "ord-7c9e", 3),
+		SKU:      "SKU-BOOK-0001", Quantity: 2, Site: "site-1", Received: at(10, 0),
+	}
+}
+
+func itClosed(t *testing.T) returnauthorization.ReturnAuthorizationClosed {
+	return returnauthorization.ReturnAuthorizationClosed{
+		Header:   returnauthorization.Header{RMA: "rma-1", Version: 3, At: at(10, 7)},
+		OrderRef: orderLine(t, "ord-7c9e", 3),
+		SKU:      "SKU-BOOK-0001", Quantity: 2, Site: "site-1", Closed: at(10, 7),
+	}
+}
+
 func itOpened() returnreceipt.ReturnReceiptOpened {
 	return returnreceipt.ReturnReceiptOpened{
 		Header: returnreceipt.Header{Receipt: "rcpt-1", Version: 2, At: at(10, 0)},
@@ -151,26 +167,31 @@ func TestRelay_RealPostgresAndKafka_PublishesTheExactEnvelopes(t *testing.T) {
 	pub := postgres.NewOutbox(pool)
 	pub.NewID = ids(
 		"9a7d2e64-1b3f-4c8a-9d5e-2f6b8a4c1e70", // ReturnAuthorized
+		"4b8e1d37-6a2c-4f95-8e0b-7c3a9d1f5e28", // ReturnAuthorizationReceived
 		"3e8b1c5d-9f4a-4d7e-b3c2-6a1e8f0d9b53", // ReturnReceiptOpened
 		"5d2f7a8e-3c6b-4e19-a7d4-8b0c2e5f1a66", // ReturnLineInspected
 		"1b6a9d3c-8e47-4c05-b2f8-5d1e9a7c4b02", // DispositionDecided
 		"4e7c2f9b-6a13-4d58-9c8e-3b5f1a2d7e94", // ReturnLineStaged
+		"8d3a6f20-1c5e-4b79-a2d8-0e4f7b9c3a15", // ReturnAuthorizationClosed
 	)
 	uow := postgres.NewUnitOfWork(pool)
 	err := uow.Do(ctx, func(ctx context.Context) error {
-		if err := pub.PublishRMAEvents(ctx, itAuthorized(t)); err != nil {
+		if err := pub.PublishRMAEvents(ctx, itAuthorized(t), itReceived(t)); err != nil {
 			return err
 		}
 		if err := pub.PublishReceiptEvents(ctx, itOpened(), itInspected()); err != nil {
 			return err
 		}
-		return pub.PublishDispositionEvents(ctx, itDecided(), itStaged())
+		if err := pub.PublishDispositionEvents(ctx, itDecided(), itStaged()); err != nil {
+			return err
+		}
+		return pub.PublishRMAEvents(ctx, itClosed(t))
 	})
 	if err != nil {
 		t.Fatalf("publish unit of work: %v", err)
 	}
-	if n := pgtest.Count(t, pool, "outbox"); n != 5 {
-		t.Fatalf("outbox has %d rows before the relay, want 5", n)
+	if n := pgtest.Count(t, pool, "outbox"); n != 7 {
+		t.Fatalf("outbox has %d rows before the relay, want 7", n)
 	}
 
 	sink := outboundkafka.NewRelaySink(brokers)
@@ -181,29 +202,34 @@ func TestRelay_RealPostgresAndKafka_PublishesTheExactEnvelopes(t *testing.T) {
 		postgres.WithMaxAttempts(postgres.DefaultOutboxMaxAttempts),
 	)
 	n, err := relay.RelayOnce(ctx)
-	if err != nil || n != 5 {
-		t.Fatalf("RelayOnce = (%d, %v), want (5, nil)", n, err)
+	if err != nil || n != 7 {
+		t.Fatalf("RelayOnce = (%d, %v), want (7, nil)", n, err)
 	}
 	if n := pgtest.Count(t, pool, "outbox"); n != 0 {
 		t.Fatalf("outbox has %d rows after the relay, want 0 (sent rows are deleted)", n)
 	}
 
-	got := kafkatest.ReadN(t, eventsTopic, 5, 30*time.Second)
-	assertConsumedGolden(t, got[0], "rma-1", "return_authorized.golden.json")
-	assertConsumedGolden(t, got[1], "rcpt-1", "return_receipt_opened.golden.json")
-	assertConsumedGolden(t, got[2], "rcpt-1", "return_line_inspected.golden.json")
-	assertConsumedGolden(t, got[3], "disp-1", "disposition_decided.golden.json")
-	assertConsumedGolden(t, got[4], "disp-1", "return_line_staged.golden.json")
+	order := []struct{ key, golden string }{
+		{"rma-1", "return_authorized"},
+		{"rma-1", "return_authorization_received"},
+		{"rcpt-1", "return_receipt_opened"},
+		{"rcpt-1", "return_line_inspected"},
+		{"disp-1", "disposition_decided"},
+		{"disp-1", "return_line_staged"},
+		{"rma-1", "return_authorization_closed"},
+	}
+	got := kafkatest.ReadN(t, eventsTopic, len(order), 30*time.Second)
+	for i, o := range order {
+		assertConsumedGolden(t, got[i], o.key, o.golden+".golden.json")
+	}
 
-	// ADR 0007: the SAME five occurrences also land on the analytics topic —
+	// ADR 0007: the SAME occurrences also land on the analytics topic —
 	// the same goldens with the analytics dataschema segment, byte-identical
 	// payload, id, type, subject and key.
-	twin := kafkatest.ReadN(t, analyticsTopic, 5, 30*time.Second)
-	assertConsumedGolden(t, twin[0], "rma-1", "return_authorized.analytics.golden.json")
-	assertConsumedGolden(t, twin[1], "rcpt-1", "return_receipt_opened.analytics.golden.json")
-	assertConsumedGolden(t, twin[2], "rcpt-1", "return_line_inspected.analytics.golden.json")
-	assertConsumedGolden(t, twin[3], "disp-1", "disposition_decided.analytics.golden.json")
-	assertConsumedGolden(t, twin[4], "disp-1", "return_line_staged.analytics.golden.json")
+	twin := kafkatest.ReadN(t, analyticsTopic, len(order), 30*time.Second)
+	for i, o := range order {
+		assertConsumedGolden(t, twin[i], o.key, o.golden+".analytics.golden.json")
+	}
 }
 
 // poisonPayload is an outbox row the encoder refuses: an event name the

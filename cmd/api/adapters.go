@@ -94,11 +94,12 @@ func buildServer(a adapters, readiness *inboundhttp.Readiness, logger *slog.Logg
 		ListByOrder: &usecases.ListReturnsByOrder{RMAs: a.rmas},
 		OpenReturnReceipt: &usecases.OpenReturnReceipt{
 			Receipts: a.receipts, Events: a.events, IDs: a.ids, Clock: a.clock, UnitOfWork: a.uow,
+			RMAs: a.rmas,
 		},
 		InspectReturnLine: &usecases.InspectReturnLine{
 			Receipts: a.receipts, Dispositions: a.dispos, Policies: a.policies, Products: a.classes,
 			Events: a.events, IDs: a.ids, Clock: a.clock, UnitOfWork: a.uow,
-			Advices: a.advices, AdviceFeed: a.advices,
+			Advices: a.advices, AdviceFeed: a.advices, RMAs: a.rmas,
 		},
 		OverrideDisposition: &usecases.OverrideDisposition{
 			Dispositions: a.dispos, Events: a.events, IDs: a.ids, Clock: a.clock, UnitOfWork: a.uow,
