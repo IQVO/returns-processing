@@ -44,11 +44,15 @@ differ from the path's RMA when several RMAs ship in one parcel) or is
 explicitly `kind: UNEXPECTED`; any other shape is 400 `invalid-line`
 (no silent third state). UNEXPECTED lines raise
 `UnexpectedReturnReceived` for exception-management. Publishes
-`ReturnReceiptOpened` through the outbox. The service does NOT look
-the RMA up: an `rmaId` (path or line) that names no RMA is accepted,
-and the RMA keeps its status (nothing moves it to RECEIVED today), so
-this operation has no 404 and no `rma-not-receivable` 409; its 409 is
-`idempotency-key-reused`. Requires an `Idempotency-Key`.
+`ReturnReceiptOpened` through the outbox. In the same transaction the
+arrival moves each AUTHORIZED RMA named by a MATCHED line to RECEIVED
+(and publishes `ReturnAuthorizationReceived`, ADR 0014). An `rmaId`
+(path or line) that names no RMA, or an RMA that is not AUTHORIZED, is
+accepted and left as it is: goods on the dock are never turned away,
+so this operation has no 404 and no `rma-not-receivable` 409; its 409
+is `idempotency-key-reused` (or `concurrent-modification` when another
+request moved the same RMA first: retry under the same key). Requires
+an `Idempotency-Key`.
 
 
 <Heading

@@ -31,7 +31,8 @@ const (
 )
 
 // analyticsKinds maps the FULL CloudEvents type of the five PROJECTED events
-// to their report.Kind. The two authorization events and every other type on
+// to their report.Kind. The four authorization events (ADR 0014 added received
+// and closed) and every other type on
 // the topic are acknowledged and ignored (the authorization funnel answers no
 // report of ADR 0007).
 var analyticsKinds = map[string]report.Kind{

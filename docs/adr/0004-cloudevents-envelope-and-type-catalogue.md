@@ -4,7 +4,9 @@
 
 Accepted (2026-10-21). Amended (2026-10-22): the analytics mirror shipped,
 carrying the same `type` and `id` per occurrence, consumed by this service's
-own projector ([ADR 0007](0007-analytics-read-side.md)).
+own projector ([ADR 0007](0007-analytics-read-side.md)). Amended (2026-12-13): two RMA
+lifecycle types joined the catalogue, `ReturnAuthorizationReceived` and
+`ReturnAuthorizationClosed` ([ADR 0014](0014-rma-received-and-closed-by-the-receipt.md)).
 
 ## Context
 
@@ -46,6 +48,8 @@ decision; nothing consumes that topic today, so no consumer can break.
 |---|---|---|---|
 | `com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorized` | events (analytics planned) | an RMA is authorized against a manifested line inside the window | `{rma_id, order_id, line_no, sku, quantity, site_id, reason_code, window_ends_at, authorized_at}` |
 | `com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationRejected` | events (analytics planned) | an RMA request is refused: `LINE_NOT_MANIFESTED`, `RETURN_WINDOW_EXPIRED`, `OPEN_RMA_EXISTS` or `QUANTITY_EXCEEDS_POLICY` | `{rma_id, order_id, line_no, sku, quantity, rejection_code, rejected_at}` |
+| `com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationReceived` | events and analytics | the goods of an AUTHORIZED RMA arrive: a receipt opens with a MATCHED line naming it (ADR 0014) | `{rma_id, order_id, line_no, sku, quantity, site_id, received_at}` |
+| `com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationClosed` | events and analytics | the last MATCHED line of the receipt that moved a RECEIVED RMA is graded (ADR 0014) | `{rma_id, order_id, line_no, sku, quantity, site_id, closed_at}` |
 | `com.warehouse.wms.returns-processing.returnreceipt.ReturnReceiptOpened` | events (analytics planned) | a parcel arrives; every line is matched to an RMA or explicitly unexpected | `{receipt_id, rma_id (nullable), site_id, opened_at, lines:[{line_no, sku, quantity, rma_id (nullable)}]}` |
 | `com.warehouse.wms.returns-processing.returnreceipt.ReturnLineInspected` | events (analytics planned) | a receipt line is graded (exactly once; inspected qty <= received qty) | `{receipt_id, line_no, sku, quantity, grade (A\|B\|C\|SCRAP), reason_codes:[], inspected_at}` |
 | `com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived` | events (analytics planned) | a received line has no RMA; exception-management opens a case | `{receipt_id, line_no, sku, quantity, site_id, received_at}` |

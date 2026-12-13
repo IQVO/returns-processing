@@ -43,6 +43,10 @@ type InspectReturnLine struct {
 	// is off: inspecting a non-network receipt is unchanged.
 	Advices    ports.ReturnAdviceViews
 	AdviceFeed ports.ReturnAdviceFeed
+	// RMAs is the ADR 0014 seam: when set, grading the last matched line of
+	// a receipt closes the RMAs it names (those at RECEIVED) in the same unit
+	// of work. Nil leaves the RMA untouched.
+	RMAs ports.ReturnAuthorizationRepo
 }
 
 // Execute inspects the line and returns the decision.
@@ -91,7 +95,13 @@ func (uc *InspectReturnLine) Execute(ctx context.Context, in Inspection) (*dispo
 		if err := uc.Events.PublishReceiptEvents(ctx, r.DomainEvents()...); err != nil {
 			return err
 		}
-		return uc.Events.PublishDispositionEvents(ctx, d.DomainEvents()...)
+		if err := uc.Events.PublishDispositionEvents(ctx, d.DomainEvents()...); err != nil {
+			return err
+		}
+		if uc.RMAs == nil {
+			return nil
+		}
+		return closeRMAs(ctx, uc.RMAs, uc.Events, r, now)
 	}); err != nil {
 		return nil, err
 	}

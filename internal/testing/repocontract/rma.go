@@ -152,17 +152,19 @@ func run[T any](t *testing.T, newRepo func(t *testing.T) T, cases map[string]fun
 func ReturnAuthorizationRepo(t *testing.T, newRepo func(t *testing.T) ports.ReturnAuthorizationRepo) {
 	t.Helper()
 	run(t, newRepo, map[string]func(t *testing.T, r ports.ReturnAuthorizationRepo){
-		"an unknown rma is not found":                    rmaNotFound,
-		"save then find round trips an authorized rma":   rmaRoundTrip,
-		"a terminal rma keeps its decision across saves": rmaRejectedRoundTrip,
-		"the open lookup finds the open rma only":        rmaOpenLookup,
-		"list by order is by line then id":               rmaListByOrder,
-		"list by order walks keyset pages":               rmaListByOrderPages,
-		"the version guard refuses stale and re-saves":   rmaVersionGuard,
-		"a second open rma per line is refused":          rmaOneOpen,
-		"a terminal rma frees the order line":            rmaTerminalFreesLine,
-		"the one-open rule is per order and line":        rmaOneOpenScope,
-		"a read-back rma has no pending events":          rmaNoPendingEvents,
+		"an unknown rma is not found":                               rmaNotFound,
+		"save then find round trips an authorized rma":              rmaRoundTrip,
+		"a terminal rma keeps its decision across saves":            rmaRejectedRoundTrip,
+		"the open lookup finds the open rma only":                   rmaOpenLookup,
+		"list by order is by line then id":                          rmaListByOrder,
+		"list by order walks keyset pages":                          rmaListByOrderPages,
+		"the version guard refuses stale and re-saves":              rmaVersionGuard,
+		"a second open rma per line is refused":                     rmaOneOpen,
+		"a terminal rma frees the order line":                       rmaTerminalFreesLine,
+		"the one-open rule is per order and line":                   rmaOneOpenScope,
+		"a read-back rma has no pending events":                     rmaNoPendingEvents,
+		"received and closed round trip with their stamps":          rmaLifecycleRoundTrip,
+		"a received rma is still open, a closed one frees the line": rmaLifecycleOpenness,
 	})
 }
 
@@ -280,4 +282,46 @@ func rmaNoPendingEvents(t *testing.T, r ports.ReturnAuthorizationRepo) {
 	if events := got.DomainEvents(); len(events) != 0 {
 		t.Fatalf("events = %v", events)
 	}
+}
+
+// ADR 0014: the RECEIVED and CLOSED transitions persist one version at a
+// time, with their instants.
+func rmaLifecycleRoundTrip(t *testing.T, r ports.ReturnAuthorizationRepo) {
+	in := Authorized(t, fixtureRMA, "ord-1", 2, 3)
+	must(t, r.Save(bg, in))
+	loaded, err := r.FindByID(bg, fixtureRMA)
+	must(t, err)
+	must(t, loaded.MarkReceived(T0.Add(time.Hour)))
+	must(t, r.Save(bg, loaded))
+	got, err := r.FindByID(bg, fixtureRMA)
+	must(t, err)
+	if got.Status() != returnauthorization.StatusReceived || got.Version() != 2 ||
+		!got.Snapshot().ReceivedAt.Equal(T0.Add(time.Hour)) || !got.Snapshot().ClosedAt.IsZero() {
+		t.Fatalf("received state = %s/%d %+v", got.Status(), got.Version(), got.Snapshot())
+	}
+	must(t, got.Close(T0.Add(2*time.Hour)))
+	must(t, r.Save(bg, got))
+	closed, err := r.FindByID(bg, fixtureRMA)
+	must(t, err)
+	if closed.Status() != returnauthorization.StatusClosed || closed.Version() != 3 ||
+		!closed.Snapshot().ReceivedAt.Equal(T0.Add(time.Hour)) || !closed.Snapshot().ClosedAt.Equal(T0.Add(2*time.Hour)) {
+		t.Fatalf("closed state = %s/%d %+v", closed.Status(), closed.Version(), closed.Snapshot())
+	}
+}
+
+func rmaLifecycleOpenness(t *testing.T, r ports.ReturnAuthorizationRepo) {
+	first := Authorized(t, fixtureRMA, "ord-1", 2, 3)
+	must(t, r.Save(bg, first))
+	must(t, first.MarkReceived(T0.Add(time.Hour)))
+	must(t, r.Save(bg, first))
+	if _, err := r.FindOpenByOrderLine(bg, "ord-1", 2); err != nil {
+		t.Fatalf("a RECEIVED rma is still open: %v", err)
+	}
+	wantErr(t, r.Save(bg, Authorized(t, "rma-2", "ord-1", 2, 1)), returnauthorization.ErrOpenRMAExists)
+	must(t, first.Close(T0.Add(2*time.Hour)))
+	must(t, r.Save(bg, first))
+	if _, err := r.FindOpenByOrderLine(bg, "ord-1", 2); !errors.Is(err, ports.ErrNotFound) {
+		t.Fatalf("a CLOSED rma is not open: %v", err)
+	}
+	must(t, r.Save(bg, Authorized(t, "rma-2", "ord-1", 2, 1)))
 }

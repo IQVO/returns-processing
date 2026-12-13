@@ -166,9 +166,11 @@ Facts worth knowing that the diagram cannot show:
   policy) with no receiver.
 - `Status` is a string type: `REQUESTED | AUTHORIZED | REJECTED | RECEIVED
   | CLOSED`, with `REJECTED` and `CLOSED` terminal. v1 decides in one
-  transaction (REQUESTED → AUTHORIZED inside `AuthorizeReturn`); `Reject`,
-  `MarkReceived` and `Close` are implemented and repository-tested but have
-  no v1 use case caller.
+  transaction (REQUESTED → AUTHORIZED inside `AuthorizeReturn`);
+  `MarkReceived` is called by `OpenReturnReceipt` and `Close` by
+  `InspectReturnLine` (ADR 0014), each raising its own fact
+  (`ReturnAuthorizationReceived`, `ReturnAuthorizationClosed`); `Reject` is
+  implemented and repository-tested but has no use case caller.
 - `RejectionCode` is a string type: `LINE_NOT_MANIFESTED`,
   `RETURN_WINDOW_EXPIRED`, `OPEN_RMA_EXISTS`, `QUANTITY_EXCEEDS_POLICY`;
   `RejectionCodeFor` maps the typed domain errors to the codes at the HTTP

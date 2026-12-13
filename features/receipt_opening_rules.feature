@@ -2,7 +2,8 @@
 # business-context.md step 2, aggregate-design-canvas.md ReturnReceipt
 # invariant 1, openapi POST /returns/{rmaId}/receipts): every line is MATCHED
 # or UNEXPECTED, each UNEXPECTED line raises its own event, several RMAs may
-# ride one parcel, and v1 does NOT move the RMA on receipt.
+# ride one parcel, and the receipt moves each AUTHORIZED RMA it names to
+# RECEIVED in the same unit (ADR 0014).
 Feature: Open a return receipt (documentation-derived)
 
   Background:
@@ -64,14 +65,22 @@ Feature: Open a return receipt (documentation-derived)
       | unexpected-with-rma  | {"lineNo":1,"sku":"SKU-1001","quantity":3,"kind":"UNEXPECTED","rmaId":"rma-0001"}                                                                  |
       | duplicate-line-no    | {"lineNo":1,"sku":"SKU-1001","quantity":2,"kind":"MATCHED","rmaId":"rma-0001"},{"lineNo":1,"sku":"SKU-1001","quantity":1,"kind":"MATCHED","rmaId":"rma-0001"} |
 
-  Scenario: Opening a receipt does not move the RMA, so the line stays closed to a second RMA
+  Scenario: Opening a receipt moves the AUTHORIZED RMA to RECEIVED, and the line stays closed to a second RMA
     When a receipt is opened at site SITE1 with lines
       | line | sku      | qty | rma      |
       | 1    | SKU-1001 | 3   | rma-0001 |
-    And a GET request is sent to "/returns/rma-0001"
-    Then the response field "status" is AUTHORIZED
-    And the response field "version" is 1
+    Then the published rma events are ReturnAuthorized,ReturnAuthorizationReceived
+    When a GET request is sent to "/returns/rma-0001"
+    Then the response field "status" is RECEIVED
+    And the response field "version" is 2
     When a POST request is sent to "/returns" with key "again-1" and the JSON body {"orderId":"ord-7","lineNo":2,"sku":"SKU-1001","quantity":1,"siteId":"SITE1","reasonCode":"DAMAGED"}
     Then the response status is 409
     And the response problem is "open-rma-exists"
     And order ord-7 has 1 return
+
+  Scenario: A parcel naming an RMA nobody holds still opens and moves nothing
+    When a receipt is opened at site SITE1 with lines
+      | line | sku      | qty | rma         |
+      | 1    | SKU-1001 | 3   | auth-net-42 |
+    Then the published receipt events are ReturnReceiptOpened
+    And the published rma events are ReturnAuthorized

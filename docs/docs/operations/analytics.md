@@ -30,9 +30,9 @@ domain event ──▶ outbox (1 tx) ──▶ relay, ONE pass, TWO messages:
                      GET /reports/{disposition-mix,value-recovery,return-cycle-time,freshness}
 ```
 
-Five of the seven event types fold into the model (`ReturnReceiptOpened`,
+Five of the nine event types fold into the model (`ReturnReceiptOpened`,
 `UnexpectedReturnReceived`, `ReturnLineInspected`, `DispositionDecided`,
-`ReturnLineStaged`); the two authorization twins are ignored by the projector
+`ReturnLineStaged`); the four authorization twins are ignored by the projector
 (v1 answers the disposition questions). Deterministic poison is dead-lettered
 to `warehouse.returns-processing.analytics.dlq`.
 

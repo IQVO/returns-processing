@@ -95,6 +95,22 @@ func rejected(t *testing.T) returnauthorization.ReturnAuthorizationRejected {
 	}
 }
 
+func rmaReceived(t *testing.T) returnauthorization.ReturnAuthorizationReceived {
+	return returnauthorization.ReturnAuthorizationReceived{
+		Header:   returnauthorization.Header{RMA: "rma-1", Version: 2, At: at(10, 0)},
+		OrderRef: orderLine(t, "ord-7c9e", 3),
+		SKU:      "SKU-BOOK-0001", Quantity: 2, Site: "site-1", Received: at(10, 0),
+	}
+}
+
+func rmaClosed(t *testing.T) returnauthorization.ReturnAuthorizationClosed {
+	return returnauthorization.ReturnAuthorizationClosed{
+		Header:   returnauthorization.Header{RMA: "rma-1", Version: 3, At: at(10, 7)},
+		OrderRef: orderLine(t, "ord-7c9e", 3),
+		SKU:      "SKU-BOOK-0001", Quantity: 2, Site: "site-1", Closed: at(10, 7),
+	}
+}
+
 func opened() returnreceipt.ReturnReceiptOpened {
 	return returnreceipt.ReturnReceiptOpened{
 		Header: returnreceipt.Header{Receipt: "rcpt-1", Version: 2, At: at(10, 0)},
@@ -170,6 +186,36 @@ func TestRMAPayloads(t *testing.T) {
 	}
 	if !mapsEqual(data, want) {
 		t.Fatalf("ReturnAuthorizationRejected data = %v, want %v", data, want)
+	}
+}
+
+// The lifecycle facts of ADR 0014: the same identity fields as the
+// authorization, plus the transition instant.
+func TestRMALifecyclePayloads(t *testing.T) {
+	name, data := rmaData(t, rmaReceived(t))
+	if name != "ReturnAuthorizationReceived" {
+		t.Fatalf("type = %q", name)
+	}
+	want := map[string]any{
+		"rma_id": "rma-1", "order_id": "ord-7c9e", "line_no": float64(3),
+		"sku": "SKU-BOOK-0001", "quantity": float64(2), "site_id": "site-1",
+		"received_at": "2026-10-21T10:00:00Z",
+	}
+	if !mapsEqual(data, want) {
+		t.Fatalf("ReturnAuthorizationReceived data = %v, want %v", data, want)
+	}
+
+	name, data = rmaData(t, rmaClosed(t))
+	if name != "ReturnAuthorizationClosed" {
+		t.Fatalf("type = %q", name)
+	}
+	want = map[string]any{
+		"rma_id": "rma-1", "order_id": "ord-7c9e", "line_no": float64(3),
+		"sku": "SKU-BOOK-0001", "quantity": float64(2), "site_id": "site-1",
+		"closed_at": "2026-10-21T10:07:00Z",
+	}
+	if !mapsEqual(data, want) {
+		t.Fatalf("ReturnAuthorizationClosed data = %v, want %v", data, want)
 	}
 }
 

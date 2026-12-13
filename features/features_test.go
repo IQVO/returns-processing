@@ -137,8 +137,8 @@ func (w *world) start() {
 	w.uc = app{
 		declare:   &usecases.DeclareDispositionPolicy{Policies: policies, Clock: clock},
 		authorize: &usecases.AuthorizeReturn{RMAs: rmas, Policies: policies, Allocated: alloc, Manifested: manif, Events: ev, IDs: ids, Clock: clock},
-		open:      &usecases.OpenReturnReceipt{Receipts: receipts, Events: ev, IDs: ids, Clock: clock},
-		inspect:   &usecases.InspectReturnLine{Receipts: receipts, Dispositions: disps, Policies: policies, Products: prods, Events: ev, IDs: ids, Clock: clock},
+		open:      &usecases.OpenReturnReceipt{Receipts: receipts, Events: ev, IDs: ids, Clock: clock, RMAs: rmas},
+		inspect:   &usecases.InspectReturnLine{Receipts: receipts, Dispositions: disps, Policies: policies, Products: prods, Events: ev, IDs: ids, Clock: clock, RMAs: rmas},
 		override:  &usecases.OverrideDisposition{Dispositions: disps, Events: ev, IDs: ids, Clock: clock},
 		getReturn: &usecases.GetReturn{RMAs: rmas},
 		list:      &usecases.ListReturnsByOrder{RMAs: rmas},

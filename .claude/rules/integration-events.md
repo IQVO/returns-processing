@@ -72,6 +72,8 @@ fails when a type in `apis/asyncapi.yaml` has no line in that ADR.
 | --- | --- | --- | --- |
 | `com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorized` | `warehouse.returns-processing.events` (+analytics) | rmaId | `urn:warehouse:returns-processing:events:ReturnAuthorized:v1` |
 | `com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationRejected` | same | rmaId | `urn:warehouse:returns-processing:events:ReturnAuthorizationRejected:v1` |
+| `com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationReceived` | same | rmaId | `urn:warehouse:returns-processing:events:ReturnAuthorizationReceived:v1` |
+| `com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationClosed` | same | rmaId | `urn:warehouse:returns-processing:events:ReturnAuthorizationClosed:v1` |
 | `com.warehouse.wms.returns-processing.returnreceipt.ReturnReceiptOpened` | same | receiptId | `urn:warehouse:returns-processing:events:ReturnReceiptOpened:v1` |
 | `com.warehouse.wms.returns-processing.returnreceipt.ReturnLineInspected` | same | receiptId | `urn:warehouse:returns-processing:events:ReturnLineInspected:v1` |
 | `com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived` | same | receiptId | `urn:warehouse:returns-processing:events:UnexpectedReturnReceived:v1` |
