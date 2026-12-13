@@ -400,7 +400,7 @@ all over the existing REST. Standalone development:
 cd web && npm ci && npm run dev   # http://localhost:4010 (talks to :8080)
 ```
 
-Deployed to the kind cluster it is built into a static bundle and served by
+Deployed to the k3s cluster it is built into a static bundle and served by
 its own `nginx-unprivileged` pod under `/mfes/returns-processing/`
 (`web/Dockerfile`, chart `frontend.enabled`). The remote reads its API
 origin at runtime from `window.__WAREHOUSE_CONFIG__.apiOrigin`
