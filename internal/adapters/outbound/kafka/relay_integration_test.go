@@ -369,7 +369,7 @@ func TestRelay_AttemptCapExcludesRowAfterNFailures(t *testing.T) {
 
 	ctx, cancel := itctx(t)
 	defer cancel()
-	if err := pub.PublishRMAEvents(ctx, itAuthorized(t), itReceived(t)); err != nil {
+	if err := pub.PublishRMAEvents(ctx, itAuthorized(t)); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 
