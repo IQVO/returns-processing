@@ -34,6 +34,7 @@ sidebar_position: 4
 | `ProductClassified` applied once, then never again | version gate: only `version >` stored applies | correct behaviour (ADR 0003); an older event is a store-no-op |
 | WARN `not a valid CloudEvent` in the logs | a flat envelope or garbage on a consumed topic | skipped and committed past by design; find the producer of that message |
 | Same event applied twice? | it cannot: the CloudEvents `id` is claimed in the same transaction as the effect | check `processed_events` for the id if you suspect otherwise |
+| INFO `consumed topics do not exist yet; the consumer group has not joined` repeats (about every 10 s) with `missing_topics` | the consumer is waiting for a topic its producer has not created yet (a fresh cluster before the first event); it has not joined its group, so its local copy or the analytics projection stays empty | nothing to restart: it joins by itself once the topic exists ([ADR 0015](/docs/adr/0015-the-consumers-wait-for-their-topics-before-joining)); if the topic should exist, fix the producer or the topic name (`kafka-topics --list`) |
 
 ## Network return outcomes
 
