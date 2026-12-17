@@ -28,3 +28,4 @@ section.
 | [0012](/docs/adr/0012-network-return-advices-poller) | the network return-advices poller — the first vendor-connectivity seam, the advice view, receipts keyed by authorizationId, outcome submission | Accepted (2026-11-14) |
 | [0013](/docs/adr/0013-retry-the-refusals-the-network-releases) | retry, under the same Idempotency-Key, the refusals the network releases (replay class RETRYABLE) — the outbound refusal table, bounded by a window | Accepted (2026-11-19) |
 | [0014](/docs/adr/0014-rma-received-and-closed-by-the-receipt) | the receipt moves the RMA to RECEIVED and, once its matched lines are graded, to CLOSED — internal trigger, two new facts, no new route | Accepted (2026-12-13) |
+| [0015](/docs/adr/0015-the-consumers-wait-for-their-topics-before-joining) | the consumers wait for their topics to exist before joining their groups — topic metadata poll per consumer, no upper bound, clean cancel; `/readyz` unchanged | Accepted (2026-12-15) |

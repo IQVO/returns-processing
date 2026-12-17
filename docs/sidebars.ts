@@ -131,6 +131,11 @@ const sidebars: SidebarsConfig = {
           label: '0010 Agent authority levels and complete MCP surface',
           href: '/docs/adr/0010-agent-authority-levels-and-complete-mcp-surface',
         },
+        {
+          type: 'link',
+          label: '0015 The consumers wait for their topics before joining',
+          href: '/docs/adr/0015-the-consumers-wait-for-their-topics-before-joining',
+        },
       ],
     },
   ],

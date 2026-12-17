@@ -92,9 +92,13 @@ From `internal/adapters/inbound/kafka/{consumer,kafka,deadletter}.go`:
   whole topic and the copies converge.
 - Replays are safe: the `id` claim and the copy write share one transaction, and a stale
   classification `version` changes nothing.
-- A broker that is unreachable or a topic that does not exist yet never blocks boot: the reader
-  logs `kafka reader error; retrying` at ERROR and keeps trying. `GET /readyz` answers `503`
-  naming `kafka` while the broker is unreachable.
+- A broker that is unreachable or a topic that does not exist yet never blocks boot. Each consumer
+  waits for its own topic to exist (polling the broker metadata, INFO `consumed topics do not exist
+  yet; the consumer group has not joined` about every 10 s, no upper bound, never creating the
+  topic) and only then joins its group, so no restart is needed once the producer's first event
+  creates the topic ([ADR 0015](/docs/adr/0015-the-consumers-wait-for-their-topics-before-joining)); an unreachable broker is retried the same way.
+  `GET /readyz` answers `503` naming `kafka` while the broker is unreachable, and never looks at
+  topics.
 - If a reader fails outright, the consumer stops and the composition root shuts down in its
   normal order and exits non-zero, so the orchestrator restarts the pod instead of serving on with
   a frozen copy.
