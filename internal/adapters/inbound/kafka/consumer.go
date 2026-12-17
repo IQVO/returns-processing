@@ -31,8 +31,10 @@ type HandlerFunc func(ctx context.Context, e ce.Event) error
 // group and dispatches each message on the FULL CloudEvents `type` to its
 // handler. Types it has no handler for are ignored.
 type Consumer struct {
-	Name     string
-	Topic    string
+	Name  string
+	Topic string
+	// Reader, when set, is used as-is (unit tests inject a fake); nil means
+	// Run builds the real reader, after the topic wait (ADR 0015).
 	Reader   Reader
 	Handlers map[string]HandlerFunc
 	Logger   *slog.Logger
@@ -48,21 +50,25 @@ type Consumer struct {
 	// Not-a-CloudEvent and unknown types are still skipped.
 	DeadLetterInvalid bool
 
+	reader lazyReader // builds the real reader after the wait
+	wait   topicWait  // ADR 0015: no group join before the topic exists
+
 	sleep sleepFunc // test hook; nil => real, ctx-cancellable sleep
 }
 
 // newConsumer builds a Consumer reading topic from brokers under groupID (from
 // an environment variable at the composition root, never a literal).
-// Constructing the reader and the writer does not dial.
+// Constructing the writer does not dial and no group joins here: Run builds
+// the reader once the topic exists (ADR 0015).
 func newConsumer(name string, brokers []string, topic, groupID string, handlers map[string]HandlerFunc, logger *slog.Logger) *Consumer {
-	cfg := readerConfig(brokers, topic, groupID)
-	// See readerErrorLogger: without an ErrorLogger kafka-go swallows the
-	// retries of a failing group join, a missing topic or a dead broker.
-	cfg.ErrorLogger = readerErrorLogger(defaultLogger(logger), name, topic)
+	// The reader gets the ErrorLogger of readerErrorLogger when it is built
+	// (lazyReader): without one kafka-go swallows the retries of a failing
+	// group join or a dead broker.
 	return &Consumer{
 		Name:              name,
 		Topic:             topic,
-		Reader:            kafkago.NewReader(cfg),
+		reader:            lazyReader{brokers: brokers, topic: topic, groupID: groupID, name: name, logger: defaultLogger(logger)},
+		wait:              newTopicWait(brokers, topic, logger),
 		Handlers:          handlers,
 		Logger:            defaultLogger(logger),
 		DLQ:               newDLQWriter(brokers),
@@ -70,13 +76,17 @@ func newConsumer(name string, brokers []string, topic, groupID string, handlers 
 	}
 }
 
-// Run consumes until ctx is cancelled or the reader fails. A message's offset
+// Run first waits for the topic to exist (ADR 0015), then builds the reader and
+// joins. It consumes until ctx is cancelled or the reader fails. A message's offset
 // is committed only after HandleMessage returned nil; a transient failure
 // retries the SAME message with capped exponential backoff, up to
 // maxHandlerAttempts, then dead-letters it.
 func (c *Consumer) Run(ctx context.Context) error {
+	if err := c.wait.await(ctx); err != nil {
+		return err
+	}
 	loop := consumeLoop{
-		reader: c.Reader,
+		reader: c.reader.open(c.Reader),
 		handle: func(ctx context.Context, msg kafkago.Message) error { return c.HandleMessage(ctx, msg.Value) },
 		logger: defaultLogger(c.Logger),
 		name:   c.Name,
@@ -92,9 +102,10 @@ func (c *Consumer) Run(ctx context.Context) error {
 	return loop.run(ctx)
 }
 
-// Close releases the reader and the dead-letter writer.
+// Close releases the reader (the injected one, or the one Run built) and the
+// dead-letter writer.
 func (c *Consumer) Close() error {
-	err := c.Reader.Close()
+	err := c.reader.close(c.Reader)
 	if c.DLQ != nil {
 		err = errors.Join(err, c.DLQ.Close())
 	}
