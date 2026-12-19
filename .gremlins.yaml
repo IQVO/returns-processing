@@ -22,12 +22,12 @@ unleash:
     # gremlins fails when the measured value is <= the threshold
     # (internal/report/report.go in gremlins itself), so a threshold must
     # sit strictly BELOW the number this repo can meet today. Measured
-    # 2026-11-15 (gremlins v0.6.0, workers 1, timeout coefficient 30) with one
-    # `gremlins unleash ./internal/domain/<pkg>` each (the loop `make mutation` and the
-    # mutation-fast CI job run), killed/lived/not-covered:
-    #   returnauthorization 41/0/0  returnreceipt 51/0/0  disposition 54/0/0  shared 25/0/0
+    # 2026-12-19 (gremlins v0.6.0, workers 1, timeout coefficient 30) with one
+    # `gremlins unleash ./internal/domain/<pkg>` each (the loop `make mutation` runs;
+    # the mutation-fast CI job runs `make mutation`), killed/lived/not-covered:
+    #   returnauthorization 41/0/0  returnreceipt 51/0/0  disposition 57/0/0  shared 25/0/0
     # efficacy 100.00% and mutant-coverage 100.00% in every package, so 99 holds them
-    # there (gremlins fails at <= threshold). See HARNESS.md's mutation-testing section
+    # there (gremlins fails at <= threshold). Per-package history: MUTATION.md. See HARNESS.md's mutation-testing section
     # for the tagless-switch-under-reports pitfall before assuming a low number means
     # missing tests.
     #

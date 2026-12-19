@@ -42,7 +42,7 @@
 | `TestOverrideSupersedesWithoutMutatingProp` | `internal/domain/disposition` | TestOverrideSupersedesWithoutMutatingProp: an override is a NEW disposition that names the original, keeps its line, grade, quantity and policy version, carries the reason and the chosen outcome, and leaves the original byte-for-b |
 | `TestPolicyDeclareRestoreRoundTripProp` | `internal/domain/disposition` | TestPolicyDeclareRestoreRoundTripProp: a declared policy snapshots and restores to itself, keeps its rules in declaration order, and WindowEndsFrom is monotonic in the instant and never earlier than it. |
 | `TestDeclareRefusesNonTotalOrDuplicateTablesProp` | `internal/domain/disposition` | TestDeclareRefusesNonTotalOrDuplicateTablesProp: removing the "*" row of any grade makes the policy not total, repeating any row makes it a duplicate. |
-| `TestRMALifecycleModelProp` | `internal/domain/returnauthorization` | TestRMALifecycleModelProp: random commands, with facts that pass and fail every invariant, keep the RMA equal to the reference state machine: right error on refusal and nothing changed, right state, version and events on success,  |
+| `TestRMAModelProp` (+ `TestRMAModelPropCoverage`) | `internal/domain/returnauthorization` | (wave 2, replaces wave 1's `TestRMALifecycleModelProp`) see "Model-based coverage" below. |
 | `TestRestoreRejectsInconsistentSnapshotsProp` | `internal/domain/returnauthorization` | TestRestoreRejectsInconsistentSnapshotsProp: Restore refuses a snapshot whose rejection code does not match its status, whose version does not match decided-ness, or whose status is unknown; whatever it accepts snapshots back to i |
 | `TestRejectionCodeForMapsEveryRejectionProp` | `internal/domain/returnauthorization` | TestRejectionCodeForMapsEveryRejectionProp: the code published for an Authorize error is the one of its sentinel, whatever wrapping; a non-rejection maps to "". |
 | `TestWorkUnitRoundTripProp` | `internal/domain/shared` | TestWorkUnitRoundTripProp: for any valid order id (even one that itself contains "-line-") and any line number >= 1, ParseWorkUnit(ref.WorkUnit()) is the same reference. |
@@ -50,20 +50,99 @@
 | `TestIDValidityProp` | `internal/domain/shared` | TestIDValidityProp: an id is valid exactly when it is not blank (ECMA-262 white space) and holds no NUL; a valid one reads back unchanged, an invalid one gives the matching sentinel, for every kind of id. |
 | `TestIsBlankIsAllSpaceProp` | `internal/domain/shared` | TestIsBlankIsAllSpaceProp: IsBlank(s) iff every rune is ECMA-262 white space (the empty string included). |
 | `TestQuantityAndLineNoFloorProp` | `internal/domain/shared` | TestQuantityAndLineNoFloorProp: a quantity is valid exactly from 1 up, and reads back; a line number likewise. |
-| `TestReceiptInspectionModelProp` | `internal/domain/returnreceipt` | TestReceiptInspectionModelProp: inspecting random lines with good and bad arguments matches the reference model: each line is inspected at most once, never above what arrived, the version counts inspections, the events are the ope |
+| `TestReceiptModelProp` (+ `TestReceiptModelPropCoverage`) | `internal/domain/returnreceipt` | (wave 2, replaces wave 1's `TestReceiptInspectionModelProp`) see "Model-based coverage" below. |
 | `TestOpenRefusesMalformedLineSetsProp` | `internal/domain/returnreceipt` | TestOpenRefusesMalformedLineSetsProp: Open accepts a line set exactly when line numbers are unique and every line is built by a constructor (a zero Line is the refused third state); the opening raises one UnexpectedReturnReceived  |
+| `TestDayWindowsPartitionTheRangeProp` | `internal/analytics/report` | (wave 2) the day windows of any non-empty range are contiguous, start at From, end at To, each inside its own UTC day, one per UTC calendar day touched. |
+| `TestParseRangeProp` | `internal/analytics/report` | (wave 2) any given/omitted from/to in any zone: a UTC range with From < To, at most 366 days, omitted bounds at the documented defaults, or exactly the documented refusal; 366 days accepted, one second more refused. |
+| `TestPercentileAndTimingProp` | `internal/analytics/report` | (wave 2) Percentile equals a plain closest-ranks reference, stays in [min, max], is monotone in p; TimingOf is independent of input order and never reorders its input. |
+| `TestMemoryProjectionReplayProp` | `internal/adapters/outbound/analyticsstore` | (wave 2, class C) any stream whose descriptive values agree per line gives the same reports in any arrival order; re-delivering every event is applied=false and changes no report. |
+
+Wave 2 fuzz target: `FuzzParseRange` (`internal/analytics/report`): any from/to/granularity text never panics; an accepted range is UTC, non-empty and at most 366 days; every refusal is one of the four documented sentinels; `ParseGranularity` accepts exactly `""` and `day`.
+
+## Model-based coverage
+
+Standard: `.claude/rules/fleet/property-and-fuzz-testing.md` section 2 (Hebert's model / commands / preconditions /
+postconditions; independent model; illegal commands with `errors.Is` and unchanged state + events; invariant with
+`Restore(Snapshot(x))`; generator-coverage twin). Every harness is a struct with one method per action run by
+`t.Repeat` through `modelCoverage.repeat` (`model_coverage_test.go` per package); every `TestXModelPropCoverage`
+twin asserts that every action ran, every accepted and refused outcome happened and every non-initial state was
+reached, and passes 200 runs in a row at rapid's default 100 checks (`go test -run Coverage -count=200`), which is
+what gremlins runs.
+
+| Package | Class | Why | Test |
+|---|---|---|---|
+| `internal/domain/returnauthorization` | A | `RMA`: REQUESTED -> AUTHORIZED / REJECTED -> RECEIVED -> CLOSED, four commands, Snapshot/Restore | `TestRMAModelProp` + `TestRMAModelPropCoverage` (upgraded from wave 1's `TestRMALifecycleModelProp`) |
+| `internal/domain/returnreceipt` | A | `Receipt`: Open (factory) + Inspect per line, Snapshot/Restore | `TestReceiptModelProp` + `TestReceiptModelPropCoverage` (upgraded from wave 1's `TestReceiptInspectionModelProp`) |
+| `internal/domain/disposition` | A (+ B) | `Disposition`: DecideForLine (factory), Override (a new superseding value), Stage (once, RESTOCK only), Snapshot/Restore. `Decide` / `DispositionPolicy` are pure (class B, wave-1 properties) | `TestDispositionModelProp` + `TestDispositionModelPropCoverage` (new) |
+| `internal/domain/shared` | B + D | value objects (ids, quantity, grade, work-unit formula) | wave 1: `TestWorkUnitRoundTripProp`, `TestIDValidityProp`, ..., `FuzzParseWorkUnit` |
+| `internal/application/usecases` | application | the four write use cases over the memory doubles | `TestReturnsServiceModelProp` + `TestReturnsServiceModelPropCoverage` (new) |
+| `internal/adapters/inbound/http` (Idempotency-Key) | application | the key guard lives in the REST middleware, not in the use cases | `TestIdempotencyKeyModelProp` + `TestIdempotencyKeyModelPropCoverage` (new) |
+| `internal/analytics/report` | B + D | pure range/percentile math and the query parsers | `TestDayWindowsPartitionTheRangeProp`, `TestParseRangeProp`, `TestPercentileAndTimingProp`, `FuzzParseRange` (new) |
+| `internal/adapters/outbound/analyticsstore` (Memory) | C | the analytics projection | `TestMemoryProjectionReplayProp` (new) |
+
+What each model checks:
+
+- **RMA** (`rma_model_*_test.go`): the model keeps status, version, rejection code, every stamp and the exact
+  pending events, all from the command arguments (never read back from the aggregate; the wave-1 model copied the
+  version from `r.Version()` and checked event names only). Actions: `request` (the factory with one fault per
+  field: blank/NUL ids, quantity and line below 1, blank reason; a valid one starts the next RMA once the current is
+  terminal), `authorize` (facts that pass, break one invariant, or sit on a boundary that passes: now == window
+  end, quantity == cap, a blank sibling id), `reject` (gated 1 in 3, so REJECTED does not starve the other branch),
+  `received`, `close`, `reload`. Postconditions: the sentinel and nothing changed (snapshot and events) on a
+  refusal; every getter as one view, the UTC stamps and `reflect.DeepEqual` of the exact events on success.
+  Invariant: Open follows the status, and `Restore` of a snapshot RE-ZONED to a non-UTC zone gives the same RMA in
+  UTC with no pending events.
+- **Receipt** (`receipt_model_*_test.go`): `open` (1-4 lines, either kind, line numbers up to MaxInt32, one fault
+  of eleven: blank id, NUL site, zero instant, no lines, a zero Line, a repeated line number, an invalid receipt
+  rma, each constructor refusal), `inspect` (legal, or each documented refusal: instant, grade, quantity floor,
+  unknown line, second grading, more than arrived), `reload`. Postconditions: exact opening events (one
+  `UnexpectedReturnReceived` per unexpected line), every line view through `Lines()` and `Line(n)`, the UTC
+  inspection stamp, version 1 + gradings, and no slice shared with the caller (the caller's line slice, its reason
+  codes, a Snapshot's reason codes, the restored snapshot's reason codes).
+- **Disposition** (`disposition_model_*_test.go`): the model's decision table is written out by hand per sku kind
+  and grade (plain, unclassified, fragile, unrated and rated hazmat, forced RTV / DISPOSE / RESTOCK) with the veto
+  outcome drawn ("" = DISPOSE, RTV, LIQUIDATE), not a re-implementation of `Decide`. Actions: `decide` (one fault of
+  twelve), `override` of any kept disposition, superseded ones too (blank reason, unknown outcome, zero instant, NUL
+  id), `stage` (RESTOCK-only, once), `reload`. Every kept disposition is compared after every step, so an override
+  that touches its original is caught.
+- **Service** (`service_model_*_test.go`): `AuthorizeReturn`, `OpenReturnReceipt` and `InspectReturnLine` with the
+  ADR 0014 RMA seam wired, and `OverrideDisposition`, over the memory doubles. The model predicts each refusal in
+  the documented order, RMAs that follow their goods (AUTHORIZED -> RECEIVED when a parcel names them, -> CLOSED
+  once that receipt's matched lines are graded, any other status left alone, an RMA id the service never issued
+  ignored), the disposition per sku and grade (sku-2 is hazmat without a DOT rating: its RESTOCK is vetoed), and
+  the exact CloudEvents `type` and `subject` in order. The publisher runs every fact through the production
+  `outbox.*Payload`, `kafka.Encoder.Encode` (both topics, same id) and `cloudevents.Decode`. Minted ids are asserted
+  fresh, not counted: the service mints before it validates. An `advance` action runs the next happy-path command
+  of a random open RMA through the same checked executors; the coverage twin pools three runs.
+- **Idempotency-Key** (`idempotency_model_*_test.go`): the real router and middleware over the memory store, driven
+  with `httptest.NewRecorder`. The model is key -> (request, first answer): every answer below 500 is stored once
+  under its key, `retry` re-sends any earlier request with its key and body and must get the stored answer byte
+  for byte with `Idempotency-Replayed: true` and no new event or stored answer (2xx and 4xx alike), `reuse` sends a
+  used key with another body or another wrapped route (409 `idempotency-key-reused`), `noKey` is 400
+  `idempotency-key-required`, and created ids harvested from 2xx bodies are never empty. The memory unit of work does
+  not roll back; refused use cases persist nothing before they refuse, so no effect is modelled for a 4xx.
+
+Hand mutations (`returns-processing-handmut.py`, `go test -overlay`, the worktree untouched): 25 of 25 killed, each
+with a shrunk counterexample, covering a dropped UTC normalisation, a wrong terminal guard, a wrong event field,
+aliasing of caller slices, a wrong override field, a lost staged flag on Restore, the RMA close guard counting
+unexpected lines, unsorted RMA moves, a RESTOCK override not staged, the ADR 0014 seam inverted, the replay header,
+4xx answers not stored, the fingerprint check, the 366-day bound, the default window anchor, the day-window end,
+the UTC conversion of a range, the percentile's upper rank, TimingOf sorting its caller's slice, the earliest
+milestone and the event-id dedupe.
 
 ## Not covered, and why
 
 - Postgres/Kafka-backed behaviour (repositories, outbox relay, run loop, DLQ publishing): the integration tests (testcontainers) cover it. The consumer fuzz uses the memory doubles and a never-failing projection/DLQ, so a transient error cannot occur there by construction.
-- The REST handlers end to end and the idempotency middleware's replay path: example tests cover them; only their parsers (path ids, `lineNo`, `version`, `orderRef`, `Idempotency-Key`, NUL guard) and body decoders are fuzzed.
-- `Disposition` has no lifecycle (immutable): it gets decision/override/staging properties, not a state-machine model. The model test is on `RMA` (five states, four commands); `ReturnReceipt` has its own inspection model.
+- The REST handlers end to end: example tests cover them; their parsers (path ids, `lineNo`, `version`, `orderRef`, `Idempotency-Key`, NUL guard) and body decoders are fuzzed, and since wave 2 the idempotency middleware's store/replay/reuse paths are modelled (`TestIdempotencyKeyModelProp`).
+- `Disposition` has no status lifecycle (immutable, version 1), but it has commands (decide, override, stage), so wave 2 gives it a model of the decision/override chain (`TestDispositionModelProp`) next to the wave-1 decision/override/staging properties.
 - MCP is fuzzed at the handler level (unexported `getReturn`, `listReturnsByOrder`, `getDispositionPolicy`) in-package; the wire protocol is the SDK's.
 
 ## Findings
 
 - Fixed (pure bug fix, kit): the A2A `decodeStrict` and the REST `decodeJSON` used `dec.More()` to reject trailing data, which is false before a closing bracket, so a document like `{}}` was accepted; the second token must now be EOF (pinned by `FuzzDecodeStrictAcceptsOnlyOneJSONValue` and the decodeJSON fuzz).
 - No other fuzz crash in the local smoke runs (10 s per target) or in the Kafka consumer fuzz: with never-failing fakes every message of every consumed/projected type, valid envelope with arbitrary `data` or arbitrary bytes, ends as `nil` (or, for the three local-copy consumers, `errPoison`, which the run loop dead-letters); never a retryable error and never a panic.
+- Fixed (wave 2, pure, own commit with `snapshot_regression_test.go`): `TestReceiptModelProp` shrank a one-line graded receipt whose re-zoned snapshot came back from `returnreceipt.Restore` with the line's `InspectedAt` still in the snapshot's zone (Inspect and Restore's own `OpenedAt` normalise to UTC), and showed that `Snapshot` handed out, and `Restore` kept, the line's reason-code slice, so editing a snapshot changed the aggregate. Restore now stores the instant in UTC and both sides copy the slice. Instants are equal either way and both repositories already rebuilt fresh slices, so nothing visible changes.
+- Wave-1 model gaps closed (tests only): the RMA model read its version back from the aggregate and checked event names only; the receipt model checked event names only, never re-zoned a snapshot and never checked slice aliasing; neither had illegal factory inputs or a coverage twin.
 
 ## Observations (behaviour unchanged; owner decision)
 
@@ -71,5 +150,7 @@
 - **O2: `ParseWorkUnit` is not canonical.** It accepts `+5` and `007` as line numbers (`strconv.ParseInt`), so `ParseWorkUnit(s).WorkUnit()` can differ from `s`; the copy is keyed by the parsed number, so the effect is benign. The round-trip property is stated for the canonical rendering (`Parse(WorkUnit(x)) == x`), and `FuzzParseWorkUnit` pins that the canonical form re-parses to the same reference.
 - **O3: id shape differs by surface.** The MCP tools trim white space around `rma_id` / `order_id` before the shape check (`" rma-1 "` is looked up as `rma-1`); the A2A skill and the REST path/query parameters do not trim (a space is a 400). Both fuzz oracles pin the current behaviour of their own surface.
 - **O4: `lineNo` / `version` path parameters accept `+3` and `007`** (`strconv.ParseInt` base 10); `FuzzNumericPathParams` pins "accepted exactly when `ParseInt` succeeds and the value is >= 1".
+- **O5 (wave 2): restocked units in the analytics reports depend on arrival order after a short inspection.** The projection keeps the FIRST quantity it sees for a line (`firstQty`, the SQL store's `COALESCE`), and `ReturnReceiptOpened` carries the received quantity while `ReturnLineInspected` / `DispositionDecided` / `ReturnLineStaged` carry the inspected one. When fewer units are inspected than arrived (allowed: inspected qty in [1, received]), `ValueRecoveryDays.RestockedUnits` is the received quantity if the opening arrives first and the inspected one otherwise (probe: received 2, inspected and restocked 1, two orders gave 2 and 1). The milestones are order-free as documented; this descriptive value is not. Which quantity the report means (received vs restocked) is an owner decision for both stores, so `TestMemoryProjectionReplayProp` states order independence for streams whose quantities agree per line and nothing was changed.
+- **O6 (wave 2): the memory unit of work never rolls back.** `memory.NewUnitOfWork` runs the function as is, so the in-memory Idempotency-Key model cannot show the rollback of a 4xx's effects; it holds here only because every use case refuses before it writes. The Postgres path is covered by `idempotency_poison_integration_test.go`.
 
 - cloudevents.Decode tolerates member order and numbers beyond float64 inside `data` (harness-template decision 0003): the SDK failed the envelope, dropped the members after `data` or cut `data` short, so a valid event was rejected as not-a-CloudEvent. `cloudevents_order_test.go` pins it.
