@@ -28,8 +28,9 @@ COVERAGE_THRESHOLD := 90
 # `returnreceipt` are the two state machines; `shared` holds the work-unit
 # formula and the blank/NUL rules. Thresholds/workers/timeout live in
 # .gremlins.yaml so both use identical settings. A new package under
-# internal/domain/ MUST be added here AND to the `mutation-fast` loop in
-# ci.yml.
+# internal/domain/ MUST be added here; the `mutation-fast` CI job runs
+# `make mutation`, so this list is the only one (every class-A package of
+# PBT.md "Model-based coverage", plus shared).
 MUTATION_FAST_PKGS := ./internal/domain/returnauthorization ./internal/domain/returnreceipt ./internal/domain/disposition ./internal/domain/shared
 # The exhaustive scheduled run — kept in sync with the `mutation` CI job.
 MUTATION_FULL_PKG  := ./internal/domain
