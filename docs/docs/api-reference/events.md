@@ -43,6 +43,8 @@ payload, analytics dataschema), consumed only by this service's own projector
 | --- | --- | --- |
 | `returnauthorization.ReturnAuthorized` | `POST /returns` (a manifested, in-window line) | `rma_id`, `order_id`, `line_no`, `sku`, `quantity`, `site_id`, `reason_code`, `window_ends_at`, `authorized_at` |
 | `returnauthorization.ReturnAuthorizationRejected` | declared, not raised today: no use case rejects (`POST /returns` answers a refusal with 409 and publishes nothing) | `rma_id`, `order_id`, `line_no`, `sku`, `quantity`, `rejection_code`, `rejected_at` |
+| `returnauthorization.ReturnAuthorizationReceived` | `POST /returns/{rmaId}/receipts`, for each AUTHORIZED RMA a MATCHED line names (ADR 0014) | `rma_id`, `order_id`, `line_no`, `sku`, `quantity`, `site_id`, `received_at` |
+| `returnauthorization.ReturnAuthorizationClosed` | `POST /receipts/{receiptId}/lines/{lineNo}/inspections`, when the last MATCHED line of the receipt is graded and the RMA is RECEIVED (ADR 0014) | `rma_id`, `order_id`, `line_no`, `sku`, `quantity`, `site_id`, `closed_at` |
 | `returnreceipt.ReturnReceiptOpened` | `POST /returns/{rmaId}/receipts` | `receipt_id`, `rma_id` (nullable), `site_id`, `opened_at`, `lines:[{line_no, sku, quantity, rma_id (nullable)}]` |
 | `returnreceipt.UnexpectedReturnReceived` | a received line with no RMA | `receipt_id`, `line_no`, `sku`, `quantity`, `site_id`, `received_at` |
 | `returnreceipt.ReturnLineInspected` | `POST /receipts/{receiptId}/lines/{lineNo}/inspections` | `receipt_id`, `line_no`, `sku`, `quantity`, `grade`, `reason_codes:[]`, `inspected_at` |

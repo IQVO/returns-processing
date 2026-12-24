@@ -1,0 +1,51 @@
+# returns-processing 0.1.5 (v0.1.5, e899bdc) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/system-assets/v1
+application: application.yaml
+release:
+  version: 0.1.5
+  tag: v0.1.5
+  commit: e899bdcea29f08b53369a3708c7e04a60c77fbcd
+  chart: oci://ghcr.io/iqvo/returns-processing:0.1.5
+  images:
+  - ghcr.io/iqvo/warehouse-infra/returns-processing:e899bdc-arm64
+  drift:
+  - MCP initialize serverInfo returns-processing-mcp@'1.0.0' != release 0.1.5 (MC-5)
+  - served A2A Agent Card version '1.0.0' != release 0.1.5 (SERVICE_VERSION is rendered from the image
+    tag)
+  - cluster runs chart 'returns-processing-0.1.0', not the released chart returns-processing-0.1.5
+assets:
+- id: returns-processing/openapi
+  kind: openapi
+  path: openapi/openapi.yaml
+  spec:
+    name: openapi
+    version: 3.0.3
+  version: 1.0.0
+  exposure: kong
+- id: returns-processing/asyncapi
+  kind: asyncapi
+  path: asyncapi/asyncapi.yaml
+  spec:
+    name: asyncapi
+    version: 2.6.0
+  version: 1.0.0
+  exposure: kafka
+- id: returns-processing/mcp
+  kind: mcp
+  documents:
+    serverCard: mcp/server-card.json
+    primitives: mcp/primitives.json
+  spec:
+    name: mcp
+    version: '2026-07-28'
+    serverCard: sep-2127
+  version: 0.1.5
+  exposure: agent-router
+- id: returns-processing/a2a
+  kind: a2a
+  path: a2a/agent-card.json
+  spec:
+    name: a2a
+    version: 1.0.0
+  version: 0.1.5
+  exposure: agent-router

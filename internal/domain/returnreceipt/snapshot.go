@@ -1,6 +1,7 @@
 package returnreceipt
 
 import (
+	"slices"
 	"time"
 
 	"github.com/claudioed/returns-processing/internal/domain/shared"
@@ -45,7 +46,7 @@ func (r *Receipt) Snapshot() Snapshot {
 			Inspected:         l.inspected,
 			InspectedQuantity: l.inspectedQty.Int64(),
 			Grade:             l.grade,
-			ReasonCodes:       l.reasons,
+			ReasonCodes:       slices.Clone(l.reasons),
 			InspectedAt:       l.inspectedAt,
 		})
 	}
@@ -157,8 +158,8 @@ func restoreLine(ls LineSnapshot) (Line, error) {
 		inspected:    ls.Inspected,
 		inspectedQty: inspectedQty,
 		grade:        ls.Grade,
-		reasons:      ls.ReasonCodes,
-		inspectedAt:  ls.InspectedAt,
+		reasons:      slices.Clone(ls.ReasonCodes),
+		inspectedAt:  ls.InspectedAt.UTC(),
 	}, nil
 }
 

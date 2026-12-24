@@ -28,8 +28,9 @@ COVERAGE_THRESHOLD := 90
 # `returnreceipt` are the two state machines; `shared` holds the work-unit
 # formula and the blank/NUL rules. Thresholds/workers/timeout live in
 # .gremlins.yaml so both use identical settings. A new package under
-# internal/domain/ MUST be added here AND to the `mutation-fast` loop in
-# ci.yml.
+# internal/domain/ MUST be added here; the `mutation-fast` CI job runs
+# `make mutation`, so this list is the only one (every class-A package of
+# PBT.md "Model-based coverage", plus shared).
 MUTATION_FAST_PKGS := ./internal/domain/returnauthorization ./internal/domain/returnreceipt ./internal/domain/disposition ./internal/domain/shared
 # The exhaustive scheduled run — kept in sync with the `mutation` CI job.
 MUTATION_FULL_PKG  := ./internal/domain
@@ -57,6 +58,8 @@ help:
 	@echo "  mutation       gremlins on each of $(MUTATION_FAST_PKGS) — the fast blocking subset"
 	@echo "  mutation-full  gremlins on $(MUTATION_FULL_PKG) — the exhaustive scheduled run"
 	@echo "  vuln           govulncheck ./... — supply-chain / stdlib CVE sensor"
+	@echo "  prop           property tests (rapid) at 1000 checks per property"
+	@echo "  fuzz-smoke     every Fuzz* target for $(FUZZTIME) each (CI prop-fuzz job; not in check)"
 	@echo ""
 	@echo "  check          FAST pre-commit bundle: fmt-check vet build lint test"
 	@echo "  check-all      check + coverage arch-test bdd — run this before pushing"
@@ -157,12 +160,23 @@ vuln:
 	@if ! command -v $(GOVULNCHECK) >/dev/null 2>&1; then \
 		echo "govulncheck is not installed (or not on PATH)."; \
 		echo "Install it with:"; \
-		echo "  go install golang.org/x/vuln/cmd/govulncheck@latest"; \
+		echo "  go install golang.org/x/vuln/cmd/govulncheck@v1.10.0"; \
 		exit 1; \
 	fi
 	$(GOVULNCHECK) ./...
 
 # The fast self-correction loop: run this after every change, before committing.
+# --- property-based and fuzz tests (harness-template v4, fleet rule property-and-fuzz-testing) ---------
+# Property tests use pgregory.net/rapid (`rapid.Check`, `rapid.T.Repeat`); fuzz tests are native Go `Fuzz*`.
+# Both already run under `make test` (rapid at its default 100 checks, fuzz targets on their committed seed
+# corpus), so these two targets only turn the volume up.
+FUZZTIME ?= 10s
+prop: ## property tests at 1000 checks per property (only the packages that import rapid)
+	GO=$(GO) ./scripts/prop.sh 1000
+
+fuzz-smoke: ## every Fuzz* target for $(FUZZTIME) each (the CI prop-fuzz job and the nightly run this)
+	GO=$(GO) ./scripts/fuzz-smoke.sh $(FUZZTIME)
+
 check: fmt-check vet build lint test
 
 # The fuller gate a human runs before pushing. Still excludes `integration`

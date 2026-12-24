@@ -159,8 +159,8 @@ func (r *RMA) Reject(code RejectionCode, at time.Time) error {
 	return nil
 }
 
-// MarkReceived moves an AUTHORIZED RMA to RECEIVED when its goods arrive
-// (the receipt's own event, ReturnReceiptOpened, carries the fact).
+// MarkReceived moves an AUTHORIZED RMA to RECEIVED when its goods arrive,
+// raising ReturnAuthorizationReceived (ADR 0014).
 func (r *RMA) MarkReceived(at time.Time) error {
 	if r.status == StatusRejected || r.status == StatusClosed {
 		return transitionError(r.status, ErrTerminal)
@@ -174,11 +174,19 @@ func (r *RMA) MarkReceived(at time.Time) error {
 	r.status = StatusReceived
 	r.receivedAt = at.UTC()
 	r.version++
+	r.raise(ReturnAuthorizationReceived{
+		Header:   Header{RMA: r.id.String(), Version: r.version, At: at},
+		OrderRef: r.line,
+		SKU:      r.sku.String(),
+		Quantity: r.quantity.Int64(),
+		Site:     r.site.String(),
+		Received: r.receivedAt,
+	})
 	return nil
 }
 
-// Close moves a RECEIVED RMA to CLOSED (its lines are dispositioned).
-// CLOSED is terminal.
+// Close moves a RECEIVED RMA to CLOSED (its lines are dispositioned),
+// raising ReturnAuthorizationClosed (ADR 0014). CLOSED is terminal.
 func (r *RMA) Close(at time.Time) error {
 	if r.status == StatusRejected || r.status == StatusClosed {
 		return transitionError(r.status, ErrTerminal)
@@ -192,6 +200,14 @@ func (r *RMA) Close(at time.Time) error {
 	r.status = StatusClosed
 	r.closedAt = at.UTC()
 	r.version++
+	r.raise(ReturnAuthorizationClosed{
+		Header:   Header{RMA: r.id.String(), Version: r.version, At: at},
+		OrderRef: r.line,
+		SKU:      r.sku.String(),
+		Quantity: r.quantity.Int64(),
+		Site:     r.site.String(),
+		Closed:   r.closedAt,
+	})
 	return nil
 }
 

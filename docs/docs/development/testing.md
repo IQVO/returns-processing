@@ -22,10 +22,19 @@ make check-all    # check + coverage + arch-test + bdd — run before pushing
 
 `make coverage` gates at **90 %** over `./internal/domain/...` and `./internal/application/...`
 and writes the number into the CI step summary. The domain packages are additionally held by
-mutation testing: `make mutation` runs gremlins on the fast blocking subset
+mutation testing: `make mutation` (the blocking CI job `mutation-fast`) runs gremlins once per package of `MUTATION_FAST_PKGS`
 (`returnauthorization`, `returnreceipt`, `disposition`, `shared` — every domain package, each
 mutated on its own, thresholds in `.gremlins.yaml`); `make mutation-full` is the exhaustive
-scheduled run over all of `internal/domain`.
+scheduled run over all of `internal/domain`. `MUTATION.md` has the per-package numbers.
+
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following
+the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests (`TestRMAModelProp`,
+`TestReceiptModelProp`, `TestDispositionModelProp`, `TestIdempotencyKeyModelProp`, `TestReturnsServiceModelProp`)
+each run random command sequences against an independent model and check every return, error, event and invariant,
+with a `...Coverage` twin that fails when an action never ran; they are what `mutation-fast` measures. `make prop`
+runs every property test at 1000 checks per property (only the packages that import rapid).
 
 ## Integration (testcontainers)
 
@@ -40,9 +49,9 @@ its own job.
 
 ## Acceptance (BDD) and architecture fitness
 
-- `make bdd` — godog/Gherkin acceptance over `features/` (`Strict: true`): 15 feature files, 111
+- `make bdd` — godog/Gherkin acceptance over `features/` (`Strict: true`): 16 feature files, 126
   `Scenario`/`Scenario Outline` definitions (`git grep -c -E "^[[:space:]]*Scenario" -- features`),
-  132 executed scenarios with the Outline rows expanded and 1334 steps
+  147 executed scenarios with the Outline rows expanded and 1519 steps
   (`go test ./features -run TestFeatures -count=1 -v`). The original files are `returns.feature` (the
   authorization rule: allocated + manifested, window, cap, one open RMA per line), `receipt.feature`
   (matched / unexpected lines, inspect once), `disposition.feature` (the Decide table, guardrails,

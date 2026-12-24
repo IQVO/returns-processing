@@ -1,0 +1,67 @@
+{
+  "supportedInterfaces": [
+    {
+      "url": "http://returns-processing-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "pushNotifications": false,
+    "streaming": false
+  },
+  "defaultInputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "description": "Returns Processing agent for the Warehouse Execution System (reverse logistics): the read-only source of truth for return authorizations (RMAs) and the disposition policy. It answers where a return stands (status REQUESTED, AUTHORIZED, REJECTED, RECEIVED or CLOSED, with the rejection code of a refused one) by RMA id or for every RMA of an order, and which disposition policy applies (return window, per-line quantity cap, and the grade x product-class outcome table). It never authorizes, rejects, receives or inspects a return and never changes the policy: those stay on the REST API.",
+  "name": "returns-processing",
+  "provider": {
+    "organization": "IQVO",
+    "url": "https://github.com/IQVO/returns-processing"
+  },
+  "skills": [
+    {
+      "description": "Read the state of returns, addressed by EXACTLY ONE of rmaId (one return authorization) or orderId (every RMA of one original order, ordered by line number then id; an order with no returns, or an unknown one, answers an empty list). Each return carries its orderId and lineNo, the work unit it shipped in, sku, quantity, site, reasonCode, status, the rejectionCode of a refused return, the instant the return window ends and the aggregate version. Answers a 404 problem for an unknown rmaId. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"return_status\",\"arguments\":{\"rmaId\":\"rma-1b4e28ba\"}}",
+        "{\"skill\":\"return_status\",\"arguments\":{\"orderId\":\"ord-7c9e\"}}"
+      ],
+      "id": "return_status",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Where does a return stand",
+      "tags": [
+        "returns",
+        "rma",
+        "read",
+        "authority:L1"
+      ]
+    },
+    {
+      "description": "Read the disposition policy table: version, returnWindowDays, maxUnitsPerLine, the vetoOutcome a guardrail demotes to, declaredAt and the rules mapping each inspection grade (A, B, C, SCRAP) and product class to an outcome (RESTOCK, REFURBISH, LIQUIDATE, DISPOSE, RTV; \"*\" is a rule's default product class). Omitting version reads the CURRENT policy; a positive version reads that declared one (the policy is append-only). Answers a 404 problem when no such version exists. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"disposition_policy\",\"arguments\":{}}",
+        "{\"skill\":\"disposition_policy\",\"arguments\":{\"version\":1}}"
+      ],
+      "id": "disposition_policy",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Read the disposition policy",
+      "tags": [
+        "returns",
+        "disposition",
+        "policy",
+        "read",
+        "authority:L1"
+      ]
+    }
+  ],
+  "version": "1.0.0"
+}

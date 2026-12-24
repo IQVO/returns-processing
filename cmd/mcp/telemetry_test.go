@@ -99,6 +99,17 @@ func TestRouterLogCarriesTheServerSpanTraceID(t *testing.T) {
 	}
 }
 
+func TestRouterDoesNotTraceTheLivenessProbe(t *testing.T) {
+	restoreGlobals(t)
+	recorder := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	router := newTestRouter(slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)))
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
+	}
+}
+
 func TestRouterDoesNotLogTheLivenessProbe(t *testing.T) {
 	var buf bytes.Buffer
 	newTestRouter(slog.New(slog.NewJSONHandler(&buf, nil))).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
@@ -116,10 +127,9 @@ func TestNewRouter_EmitsStandardHTTPServerMetrics(t *testing.T) {
 	router := newTestRouter(nil)
 
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /healthz = %d, want 200", rec.Code)
-	}
+	// /healthz passes through the duration middleware unrecorded (probe
+	// noise), so a real MCP route carries the assertion.
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mcp", nil))
 
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {

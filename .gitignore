@@ -4,3 +4,4 @@ __pycache__/
 
 coverage.out
 .schemathesis/
+node_modules/

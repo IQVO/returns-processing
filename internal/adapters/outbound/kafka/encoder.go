@@ -40,7 +40,7 @@ const schemaVersion = 1
 // names the segment publishes. A row outside it is poison: deterministic,
 // never retryable, dead-lettered.
 var published = map[string]map[string]bool{
-	outbox.AggregRMA:         {"ReturnAuthorized": true, "ReturnAuthorizationRejected": true},
+	outbox.AggregRMA:         {"ReturnAuthorized": true, "ReturnAuthorizationRejected": true, "ReturnAuthorizationReceived": true, "ReturnAuthorizationClosed": true},
 	outbox.AggregReceipt:     {"ReturnReceiptOpened": true, "ReturnLineInspected": true, "UnexpectedReturnReceived": true},
 	outbox.AggregDisposition: {"DispositionDecided": true, "ReturnLineStaged": true},
 }

@@ -31,7 +31,8 @@ const (
 )
 
 // analyticsKinds maps the FULL CloudEvents type of the five PROJECTED events
-// to their report.Kind. The two authorization events and every other type on
+// to their report.Kind. The four authorization events (ADR 0014 added received
+// and closed) and every other type on
 // the topic are acknowledged and ignored (the authorization funnel answers no
 // report of ADR 0007).
 var analyticsKinds = map[string]report.Kind{
@@ -88,6 +89,8 @@ type analyticsData struct {
 //     retried with capped exponential backoff and the offset is NOT committed;
 //     it is never dead-lettered.
 type AnalyticsConsumer struct {
+	// Reader, when set, is used as-is (unit tests inject a fake); nil means
+	// Run builds the real reader, after the topic wait (ADR 0015).
 	Reader     Reader
 	Projection report.Projection
 	// DLQ publishes poison messages; DLQTopic is the projector's
@@ -100,6 +103,9 @@ type AnalyticsConsumer struct {
 	// Now is the clock of the skip-warning sampler (time.Now when nil).
 	Now func() time.Time
 
+	reader lazyReader // builds the real reader after the wait
+	wait   topicWait  // ADR 0015: no group join before the topic exists
+
 	skipsOnce sync.Once
 	skips     *skipSampler
 	sleep     sleepFunc // test hook; nil => real, ctx-cancellable sleep
@@ -107,12 +113,12 @@ type AnalyticsConsumer struct {
 
 // NewAnalyticsConsumer constructs the consumer for topic under groupID (an
 // env-configured value from the composition root, never a literal). Its
-// dead-letter writer targets topic + DLQSuffix. Nothing dials Kafka here.
+// dead-letter writer targets topic + DLQSuffix. Nothing dials Kafka and no
+// group joins here: Run builds the reader once the topic exists (ADR 0015).
 func NewAnalyticsConsumer(brokers []string, topic, groupID string, projection report.Projection, logger *slog.Logger) *AnalyticsConsumer {
-	cfg := readerConfig(brokers, topic, groupID)
-	cfg.ErrorLogger = readerErrorLogger(defaultLogger(logger), "analytics consumer", topic)
 	return &AnalyticsConsumer{
-		Reader:     kafkago.NewReader(cfg),
+		reader:     lazyReader{brokers: brokers, topic: topic, groupID: groupID, name: "analytics consumer", logger: defaultLogger(logger)},
+		wait:       newTopicWait(brokers, topic, logger),
 		Projection: projection,
 		DLQ:        newDLQWriter(brokers),
 		DLQTopic:   topic + DLQSuffix,
@@ -120,10 +126,14 @@ func NewAnalyticsConsumer(brokers []string, topic, groupID string, projection re
 	}
 }
 
-// Run consumes until ctx is cancelled or the reader fails.
+// Run first waits for the topic to exist (ADR 0015), then builds the reader and
+// joins. It consumes until ctx is cancelled or the reader fails.
 func (c *AnalyticsConsumer) Run(ctx context.Context) error {
+	if err := c.wait.await(ctx); err != nil {
+		return err
+	}
 	loop := consumeLoop{
-		reader: c.Reader,
+		reader: c.reader.open(c.Reader),
 		handle: c.HandleMessage,
 		logger: defaultLogger(c.Logger),
 		name:   "analytics consumer",
@@ -136,12 +146,10 @@ func (c *AnalyticsConsumer) Run(ctx context.Context) error {
 	return loop.run(ctx)
 }
 
-// Close releases the reader and the dead-letter writer.
+// Close releases the reader (the injected one, or the one Run built) and the
+// dead-letter writer.
 func (c *AnalyticsConsumer) Close() error {
-	var err error
-	if c.Reader != nil {
-		err = c.Reader.Close()
-	}
+	err := c.reader.close(c.Reader)
 	if c.DLQ != nil {
 		err = errors.Join(err, c.DLQ.Close())
 	}
@@ -234,7 +242,7 @@ func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message, ca
 	c.skipsOnce.Do(func() { c.skips = &skipSampler{every: skipWarnEvery, now: c.now} })
 	if emit, suppressed := c.skips.allow(); emit {
 		defaultLogger(c.Logger).WarnContext(ctx, "analytics: skipping message that is not a CloudEvents 1.0 event (further skips are counted, not logged, until the next interval)",
-			"error", cause, "topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "suppressed_since_last_warning", suppressed)
+			"error", sanitizeErr(cause), "topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "suppressed_since_last_warning", suppressed)
 	}
 }
 
@@ -244,7 +252,7 @@ func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message, ca
 // never lost.
 func (c *AnalyticsConsumer) deadLetter(ctx context.Context, msg kafkago.Message, cause error) error {
 	defaultLogger(c.Logger).ErrorContext(ctx, "analytics: dead-lettering a message that can never be projected",
-		"error", cause, "dlq_topic", c.DLQTopic, "partition", msg.Partition, "offset", msg.Offset)
+		"error", sanitizeErr(cause), "dlq_topic", c.DLQTopic, "partition", msg.Partition, "offset", msg.Offset)
 	if err := publishDeadLetter(ctx, c.DLQ, c.DLQTopic, msg, cause); err != nil {
 		return fmt.Errorf("analytics: publish to dead-letter topic %s: %w", c.DLQTopic, err)
 	}

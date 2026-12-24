@@ -1,0 +1,280 @@
+{
+  "apiVersion": "warehouse/mcp-primitives/v1",
+  "server": "com.warehouse.wms/returns-processing",
+  "tools": [
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read the disposition policy table: the version, the return window in days, the maximum units per return line, the veto outcome a guardrail demotes to (default DISPOSE), the declared instant and the rule table mapping each inspection grade (A, B, C, SCRAP) and product class to an outcome (RESTOCK, REFURBISH, LIQUIDATE, DISPOSE, RTV); \"*\" is the default product class of a rule. Omitting version reads the CURRENT version; passing a version number reads that declared one (the policy is append-only: a change is a new version, never a rewrite). Read-only; fails with policy-not-found when the version does not exist.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "optional declared version to read; omitted means the CURRENT policy version"
+          }
+        },
+        "additionalProperties": false
+      },
+      "name": "get_disposition_policy",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "return_window_days": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "max_units_per_line": {
+            "type": "integer"
+          },
+          "veto_outcome": {
+            "type": "string"
+          },
+          "rules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "grade": {
+                  "type": "string"
+                },
+                "product_class": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "grade",
+                "product_class",
+                "outcome"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "declared_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "return_window_days",
+          "max_units_per_line",
+          "veto_outcome",
+          "rules",
+          "declared_at"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read one return authorization (RMA) by id: the original order id and line number it was authorized against, the work unit ({order_id}-line-{line_no}) the goods shipped in, the sku, quantity and site, the reason code, the status (REQUESTED, AUTHORIZED, REJECTED, RECEIVED or CLOSED), the rejection code on a refused return, the instant the return window ends and the aggregate version. Read-only; fails with rma-not-found for an unknown id and invalid-rma-id for a malformed one.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rma_id": {
+            "type": "string",
+            "description": "the return authorization id, e.g. rma-1b4e28ba"
+          }
+        },
+        "required": [
+          "rma_id"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_return",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "rma_id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "line_no": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "work_unit": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "site_id": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "rejection_code": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "window_ends_at": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rma_id",
+          "order_id",
+          "line_no",
+          "sku",
+          "quantity",
+          "site_id",
+          "status",
+          "version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List every return authorization (RMA) of one original order, ordered by line number then id. An order with no returns -- or an unknown order -- answers an empty list, never an error. Each item carries the same shape as get_return. Read-only; fails with invalid-order-id for a malformed order id.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "description": "the original order id the returns were authorized against, e.g. ord-7c9e"
+          }
+        },
+        "required": [
+          "order_id"
+        ],
+        "additionalProperties": false
+      },
+      "name": "list_returns_by_order",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "rma_id": {
+                  "type": "string"
+                },
+                "order_id": {
+                  "type": "string"
+                },
+                "line_no": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "work_unit": {
+                  "type": "string"
+                },
+                "sku": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "site_id": {
+                  "type": "string"
+                },
+                "reason_code": {
+                  "type": "string"
+                },
+                "rejection_code": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "window_ends_at": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "rma_id",
+                "order_id",
+                "line_no",
+                "sku",
+                "quantity",
+                "site_id",
+                "status",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "resources": [],
+  "resourceTemplates": [
+    {
+      "description": "One return authorization (RMA) by id: the order line it was authorized against, the work unit the goods shipped in, sku, quantity, site, reason code, status, rejection code, return-window end and aggregate version. An unknown id is an error.",
+      "mimeType": "application/json",
+      "name": "return authorization",
+      "uriTemplate": "warehouse://returns-processing/returns/{rmaId}"
+    }
+  ],
+  "prompts": [
+    {
+      "arguments": [
+        {
+          "name": "rmaId",
+          "description": "the return authorization id to triage, e.g. rma-1b4e28ba",
+          "required": true
+        }
+      ],
+      "description": "Standard operating procedure for triaging one return authorization: read where the RMA stands, the order's other returns, and which disposition policy will apply to the goods.",
+      "name": "triage_return"
+    }
+  ]
+}

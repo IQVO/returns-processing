@@ -114,6 +114,6 @@ The flow in words:
    messages — the integration event and its analytics twin (same `id`, only
    the dataschema differs, [ADR 0007](/docs/adr/0007-analytics-read-side)).
 7. **The analytics twin feeds the read side**: `cmd/returns-projector`
-   folds five of the seven event types into fact tables;
+   folds five of the nine event types into fact tables;
    `cmd/returns-reports` answers disposition-mix, value-recovery and
    return-cycle-time over them.

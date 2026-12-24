@@ -142,7 +142,8 @@ in a runtime binary), `kafka_writer_topic_fitness_test.go`,
 
 ## Domain events
 
-All published events — `ReturnAuthorized`, `ReturnReceiptOpened`,
+All published events — `ReturnAuthorized`, `ReturnAuthorizationReceived`,
+`ReturnAuthorizationClosed`, `ReturnReceiptOpened`,
 `ReturnLineInspected`, `UnexpectedReturnReceived`, `DispositionDecided`,
 `ReturnLineStaged` (and `ReturnAuthorizationRejected`, which the catalogue
 declares but no use case raises today) — go
@@ -400,7 +401,7 @@ all over the existing REST. Standalone development:
 cd web && npm ci && npm run dev   # http://localhost:4010 (talks to :8080)
 ```
 
-Deployed to the kind cluster it is built into a static bundle and served by
+Deployed to the k3s cluster it is built into a static bundle and served by
 its own `nginx-unprivileged` pod under `/mfes/returns-processing/`
 (`web/Dockerfile`, chart `frontend.enabled`). The remote reads its API
 origin at runtime from `window.__WAREHOUSE_CONFIG__.apiOrigin`
@@ -419,7 +420,7 @@ make check-fast   # fmt-check, vet, arch-test
 make check        # fmt-check, vet, build, lint, test
 make check-all    # check + coverage (90% gate) + arch-test + bdd
 make integration  # testcontainers Postgres + Kafka (needs only Docker)
-make mutation     # gremlins over ./internal/domain
+make mutation     # gremlins once per MUTATION_FAST_PKGS package (every domain package)
 make vuln         # govulncheck ./...
 make api-lint     # spectral over apis/openapi.yaml
 make guide-lint   # agent guides: references resolve, context budget

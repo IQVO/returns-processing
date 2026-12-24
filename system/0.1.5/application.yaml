@@ -1,0 +1,37 @@
+# returns-processing 0.1.5 (v0.1.5, e899bdc) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/application/v1
+application:
+  id: returns-processing
+  name: Returns Processing
+  kind: bounded-context
+  version: 0.1.5
+  description: Returns Processing — return authorizations, receipts with grading, and dispositions; publishes
+    Return events on warehouse.returns-processing.events
+  repository: https://github.com/IQVO/returns-processing
+  owners:
+  - claudioed
+  lifecycle: production
+subdomain:
+  id: wms
+  name: WMS
+  summary: 'Warehouse Management System: what is held where, in what state, and how it gets in.'
+boundedContext:
+  id: returns-processing
+  name: Returns Processing
+  classification: Supporting
+  tier: WMS
+  purpose: 'The reverse flow of goods: authorize a return against a shipped order line (RMA), receive
+    and grade it (ReturnReceipt), decide what happens to it (Disposition) and hand restockable units back
+    to inventory-storage as a staged line. An analytics mirror is planned, not built (ADR 0004).'
+  publishes:
+  - warehouse.returns-processing.analytics
+  - warehouse.returns-processing.events
+tags:
+- returnauthorization
+- returnreceipt
+- disposition
+- return
+- receipt
+- disposition-policy
+assets: system-assets.yaml
+interactions: interactions.yaml

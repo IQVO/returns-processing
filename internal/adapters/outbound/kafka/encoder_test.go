@@ -96,6 +96,36 @@ func goldenCases() []goldenCase {
 			},
 		},
 		{
+			name: "ReturnAuthorizationReceived", id: "4b8e1d37-6a2c-4f95-8e0b-7c3a9d1f5e28", aggregID: "rma-1", occurred: at(10, 0),
+			eventType: "com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationReceived",
+			schema:    "urn:warehouse:returns-processing:events:ReturnAuthorizationReceived:v1",
+			golden:    "return_authorization_received.golden.json",
+			row: func(t *testing.T) outbox.Row {
+				e := returnauthorization.ReturnAuthorizationReceived{
+					Header:   returnauthorization.Header{RMA: "rma-1", Version: 2, At: at(10, 0)},
+					OrderRef: orderLine(t, "ord-7c9e", 3),
+					SKU:      "SKU-BOOK-0001", Quantity: 2, Site: "site-1", Received: at(10, 0),
+				}
+				b, err := outbox.RMAPayload(e)
+				return rowOf(t, outbox.AggregRMA, "4b8e1d37-6a2c-4f95-8e0b-7c3a9d1f5e28", "rma-1", at(10, 0), b, err)
+			},
+		},
+		{
+			name: "ReturnAuthorizationClosed", id: "8d3a6f20-1c5e-4b79-a2d8-0e4f7b9c3a15", aggregID: "rma-1", occurred: at(10, 7),
+			eventType: "com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationClosed",
+			schema:    "urn:warehouse:returns-processing:events:ReturnAuthorizationClosed:v1",
+			golden:    "return_authorization_closed.golden.json",
+			row: func(t *testing.T) outbox.Row {
+				e := returnauthorization.ReturnAuthorizationClosed{
+					Header:   returnauthorization.Header{RMA: "rma-1", Version: 3, At: at(10, 7)},
+					OrderRef: orderLine(t, "ord-7c9e", 3),
+					SKU:      "SKU-BOOK-0001", Quantity: 2, Site: "site-1", Closed: at(10, 7),
+				}
+				b, err := outbox.RMAPayload(e)
+				return rowOf(t, outbox.AggregRMA, "8d3a6f20-1c5e-4b79-a2d8-0e4f7b9c3a15", "rma-1", at(10, 7), b, err)
+			},
+		},
+		{
 			name: "ReturnReceiptOpened", id: "3e8b1c5d-9f4a-4d7e-b3c2-6a1e8f0d9b53", aggregID: "rcpt-1", occurred: at(10, 0),
 			eventType: "com.warehouse.wms.returns-processing.returnreceipt.ReturnReceiptOpened",
 			schema:    "urn:warehouse:returns-processing:events:ReturnReceiptOpened:v1",
