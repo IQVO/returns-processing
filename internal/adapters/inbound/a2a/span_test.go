@@ -25,15 +25,16 @@ func TestEachSkillRunIsOneSpanWithTheSkillAttribute(t *testing.T) {
 	w := newWire(t, f.deps())
 	w.skill(t, skillDispositionPolicy, map[string]any{})
 	w.skill(t, skillReturnStatus, map[string]any{"rmaId": "rma-unknown"})
+	w.skill(t, "jane@example.com", map[string]any{})
 
 	spans := exporter.GetSpans()
-	if len(spans) != 2 {
+	if len(spans) != 3 {
 		t.Fatalf("got %d spans, want one per skill run: %v", len(spans), spans)
 	}
 	for i, want := range []struct {
 		skill string
 		code  codes.Code
-	}{{skillDispositionPolicy, codes.Unset}, {skillReturnStatus, codes.Error}} {
+	}{{skillDispositionPolicy, codes.Unset}, {skillReturnStatus, codes.Error}, {"unknown", codes.Error}} {
 		got := spans[i]
 		if got.Name != "a2a.skill "+want.skill {
 			t.Errorf("span %d name = %q, want %q", i, got.Name, "a2a.skill "+want.skill)

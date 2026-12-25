@@ -36,7 +36,7 @@ func (d Deps) registerResources(server *mcp.Server) {
 		}
 		v, err := d.GetReturn.Execute(ctx, id)
 		if err != nil {
-			return nil, mapError(err, "rma-not-found", "return authorization not found")
+			return nil, mapError(ctx, err, "rma-not-found", "return authorization not found")
 		}
 		return resourceResult(req.Params.URI, toReturnView(v))
 	})
