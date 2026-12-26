@@ -12,6 +12,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/riandyrn/otelchi"
+	otelchimetric "github.com/riandyrn/otelchi/metric"
 )
 
 // unmatchedRoute names the route of a request no pattern matched, so the log
@@ -21,6 +23,34 @@ const unmatchedRoute = "unmatched"
 // quietPaths are probe endpoints hit every few seconds; logging them would
 // drown the access log.
 var quietPaths = map[string]bool{"/healthz": true, "/readyz": true}
+
+// defaultServiceName names the server span when a router is built without one.
+const defaultServiceName = "returns-processing"
+
+// UseObservability mounts the fleet HTTP chain on r: RequestID, otelchi (server
+// span named after the route pattern), the request-duration histogram and
+// RequestLogger. Probes get no span, metric or log line. telemetry.Setup must
+// have run: otelchimetric binds the global MeterProvider here.
+func UseObservability(r *chi.Mux, logger *slog.Logger, serviceName string) {
+	if serviceName == "" {
+		serviceName = defaultServiceName
+	}
+	r.Use(middleware.RequestID)
+	r.Use(otelchi.Middleware(serviceName, otelchi.WithChiRoutes(r),
+		otelchi.WithFilter(func(r *http.Request) bool { return !quietPaths[r.URL.Path] })))
+	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName))
+	r.Use(func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if quietPaths[req.URL.Path] {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	})
+	r.Use(RequestLogger(logger))
+}
 
 // RequestLogger returns chi middleware that logs one line per request with the
 // method, the matched route pattern (never the raw path: it holds ids), the

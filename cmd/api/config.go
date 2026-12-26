@@ -11,6 +11,7 @@ import (
 
 	"github.com/claudioed/returns-processing/internal/adapters/outbound/postgres"
 	"github.com/claudioed/returns-processing/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/returns-processing/internal/application/errdesc"
 )
 
 // The composition root's configuration, all from the environment. Every
@@ -42,7 +43,7 @@ func newLogger(level string) *slog.Logger {
 	default:
 		lvl = slog.LevelInfo
 	}
-	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})))
+	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl, ReplaceAttr: errdesc.ReplaceAttr})))
 }
 
 // parseRelayInterval reads OUTBOX_RELAY_INTERVAL (Go duration or plain

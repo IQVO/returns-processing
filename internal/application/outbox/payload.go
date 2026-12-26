@@ -30,6 +30,23 @@ const (
 type envelope struct {
 	Type string          `json:"type"`
 	Data json.RawMessage `json:"data"`
+	// Trace is the W3C trace context of the write (ADR 0016); the relay
+	// sends it as message headers. The table has no headers column.
+	Trace map[string]string `json:"trace,omitempty"`
+}
+
+// WithTrace returns payload with trace stored beside the event. An empty trace
+// leaves the payload unchanged.
+func WithTrace(payload []byte, trace map[string]string) ([]byte, error) {
+	if len(trace) == 0 {
+		return payload, nil
+	}
+	var e envelope
+	if err := json.Unmarshal(payload, &e); err != nil {
+		return nil, fmt.Errorf("store trace context: %w", err)
+	}
+	e.Trace = trace
+	return json.Marshal(e)
 }
 
 // nullable renders a nullable payload field: JSON null when the value is the

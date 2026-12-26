@@ -13,6 +13,10 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/claudioed/returns-processing/internal/adapters/kafka/kafkaspan"
 )
 
 // DLQSuffix is appended to a consumed topic to name its dead-letter topic
@@ -103,5 +107,26 @@ func publishDeadLetter(ctx context.Context, w DeadLetterWriter, dlqTopic string,
 		kafkago.Header{Key: "x-dlq-error", Value: []byte(cause.Error())},
 		kafkago.Header{Key: "x-dlq-failed-at", Value: []byte(time.Now().UTC().Format(time.RFC3339))},
 	)
-	return writeDLQ(ctx, w, kafkago.Message{Topic: dlqTopic, Key: msg.Key, Value: msg.Value, Headers: headers})
+	ctx, span, headers := kafkaspan.Produce(ctx, dlqTopic, ownTrace(ctx, headers), true)
+	defer span.End()
+	err := writeDLQ(ctx, w, kafkago.Message{Topic: dlqTopic, Key: msg.Key, Value: msg.Value, Headers: headers})
+	if err != nil {
+		span.SetStatus(codes.Error, sanitizeErr(err))
+	}
+	return err
+}
+
+// ownTrace drops the consumed message's trace headers when ctx carries a span
+// to stamp instead, so the dead letter is parented to the failed consume span.
+func ownTrace(ctx context.Context, headers []kafkago.Header) []kafkago.Header {
+	if !trace.SpanContextFromContext(ctx).IsValid() {
+		return headers
+	}
+	out := make([]kafkago.Header, 0, len(headers))
+	for _, h := range headers {
+		if h.Key != "traceparent" && h.Key != "tracestate" {
+			out = append(out, h)
+		}
+	}
+	return out
 }

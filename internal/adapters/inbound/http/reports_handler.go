@@ -7,7 +7,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/claudioed/returns-processing/internal/adapters/inbound/requestlog"
 	"github.com/claudioed/returns-processing/internal/analytics/report"
+	"github.com/claudioed/returns-processing/internal/application/errdesc"
 )
 
 // ReportsServer is the inbound HTTP adapter of cmd/returns-reports: the
@@ -98,7 +100,7 @@ var (
 // (fleet rule), no CORS: the service is cluster-internal.
 func NewReportsRouter(s *ReportsServer) http.Handler {
 	r := chi.NewRouter()
-	observe(r, s.Logger, s.ServiceName)
+	requestlog.UseObservability(r, s.Logger, s.ServiceName)
 	r.Use(recoverPanic)
 	r.Get("/healthz", handleHealthz)
 	r.Get("/reports/disposition-mix", s.handleDispositionMix)
@@ -219,6 +221,6 @@ func (s *ReportsServer) handleFreshness(w http.ResponseWriter, r *http.Request) 
 // writeReportStoreError is the 500 for a failed analytical query. The cause is
 // logged, never echoed: it can carry SQL and connection details.
 func writeReportStoreError(w http.ResponseWriter, r *http.Request, err error) {
-	slog.ErrorContext(r.Context(), "report query failed", "error", logSafe(err.Error()), "path", logSafe(r.URL.Path))
+	slog.ErrorContext(r.Context(), "report query failed", "error", logSafe(errdesc.Describe(err)), "path", logSafe(r.URL.Path))
 	writeProblem(w, r, reportStoreError, reportStoreError.detail)
 }

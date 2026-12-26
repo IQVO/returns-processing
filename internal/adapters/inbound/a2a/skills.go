@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 
+	"github.com/claudioed/returns-processing/internal/application/errdesc"
 	"github.com/claudioed/returns-processing/internal/application/ports"
 )
 
@@ -63,20 +64,29 @@ type dispositionPolicyArgs struct {
 // skill run is exactly one request mapped to one answer (ADR 0008).
 func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Event {
 	req, problem := parseSkillRequest(ec)
+	name := spanSkill(req.Skill)
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+name)
+	defer span.End()
+	span.SetAttributes(attribute.String("a2a.skill", name))
 	if problem != nil {
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: "", Problem: problem}, problem.summary())
 	}
 
-	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+req.Skill)
-	defer span.End()
-	span.SetAttributes(attribute.String("a2a.skill", req.Skill))
-
 	dto, problem := run(ctx, deps, req)
 	if problem != nil {
-		span.SetStatus(codes.Error, problem.Detail)
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: req.Skill, Problem: problem}, problem.summary())
 	}
 	return reply(ec, envelope{Skill: req.Skill, Data: &dto}, dto.Summary())
+}
+
+// spanSkill keeps the client-chosen skill id out of span names.
+func spanSkill(id string) string {
+	if id == skillReturnStatus || id == skillDispositionPolicy {
+		return id
+	}
+	return "unknown"
 }
 
 // run dispatches one validated request to its skill.
@@ -189,7 +199,7 @@ func (d Deps) returnByID(ctx context.Context, rmaID string) (skillDTO, *problem)
 	}
 	v, err := d.GetReturn.Execute(ctx, rmaID)
 	if err != nil {
-		return skillDTO{}, problemFromUseCase(err, problemRMANotFound())
+		return skillDTO{}, problemFromUseCase(ctx, err, problemRMANotFound())
 	}
 	dto := toReturnDTO(v)
 	return skillDTO{Return: &dto, summary: summarizeReturn(dto)}, nil
@@ -201,7 +211,7 @@ func (d Deps) returnsByOrder(ctx context.Context, orderID string) (skillDTO, *pr
 	}
 	list, err := d.ListByOrder.Execute(ctx, orderID)
 	if err != nil {
-		return skillDTO{}, problemFromUseCase(err, nil)
+		return skillDTO{}, problemFromUseCase(ctx, err, nil)
 	}
 	out := returnsDTO{OrderID: orderID, Items: make([]returnDTO, 0, len(list))}
 	for _, v := range list {
@@ -233,7 +243,7 @@ func (d Deps) dispositionPolicy(ctx context.Context, rawArgs json.RawMessage) (s
 	}
 	dto, err := v(ctx)
 	if err != nil {
-		return skillDTO{}, problemFromUseCase(err, problemPolicyNotFound(notFound))
+		return skillDTO{}, problemFromUseCase(ctx, err, problemPolicyNotFound(notFound))
 	}
 	return skillDTO{Policy: &dto, summary: summarizePolicy(dto)}, nil
 }
@@ -264,10 +274,10 @@ func (d Deps) policyVersion(ctx context.Context, version int64) (policyDTO, erro
 // 503 is /readyz's dependency check, not a request outcome.) The detail is
 // adapter-owned text, so a shared error's "usecases:" prefix or a SQL message
 // never reaches an agent client; the real error is logged.
-func problemFromUseCase(err error, notFound *problem) *problem {
+func problemFromUseCase(ctx context.Context, err error, notFound *problem) *problem {
 	if notFound != nil && errors.Is(err, ports.ErrNotFound) {
 		return notFound
 	}
-	slog.Error("a2a skill failed", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(errdesc.Describe(err)))
 	return problemInternal()
 }

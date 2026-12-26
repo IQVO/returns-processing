@@ -29,6 +29,8 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+
+	"github.com/claudioed/returns-processing/internal/adapters/kafka/kafkaspan"
 )
 
 // Reader is the subset of *kafkago.Reader a consumer needs, so unit tests
@@ -164,18 +166,26 @@ func (l *consumeLoop) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := l.handleWithDeadLetter(ctx, policy, sleep, msg); err != nil {
-			return err
-		}
-		// Commit ONLY now. A commit that fails is retried too: the work is
-		// already durable, and if the process dies first the redelivery is
-		// skipped by the processed-event claim.
-		if err := l.retryUntilOK(ctx, policy, sleep, "offset commit", msg, func() error {
-			return l.reader.CommitMessages(ctx, msg)
-		}); err != nil {
+		if err := l.process(ctx, policy, sleep, msg); err != nil {
 			return err
 		}
 	}
+}
+
+// process handles and commits one message under its consumer span, so every
+// log line about it carries the trace id.
+func (l *consumeLoop) process(ctx context.Context, p RetryPolicy, sleep sleepFunc, msg kafkago.Message) error {
+	ctx, span := kafkaspan.Consume(ctx, msg)
+	defer span.End()
+	if err := l.handleWithDeadLetter(ctx, p, sleep, msg); err != nil {
+		return err
+	}
+	// Commit ONLY now. A commit that fails is retried too: the work is
+	// already durable, and if the process dies first the redelivery is
+	// skipped by the processed-event claim.
+	return l.retryUntilOK(ctx, p, sleep, "offset commit", msg, func() error {
+		return l.reader.CommitMessages(ctx, msg)
+	})
 }
 
 // handleWithDeadLetter retries l.handle on msg with capped backoff, exactly
@@ -201,6 +211,7 @@ func (l *consumeLoop) handleWithDeadLetter(ctx context.Context, p RetryPolicy, s
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		failSpan(ctx, err)
 		if errors.Is(err, errPoison) {
 			l.logger.ErrorContext(ctx, l.name+" message can never be applied; dead-lettering it without retry",
 				"error", sanitizeErr(err), "partition", msg.Partition, "offset", msg.Offset)
@@ -241,6 +252,7 @@ func (l *consumeLoop) retryUntilOK(ctx context.Context, p RetryPolicy, sleep sle
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		failSpan(ctx, err)
 		l.logger.ErrorContext(ctx, l.name+" "+what+" failed; retrying the same message",
 			"error", sanitizeErr(err), "partition", msg.Partition, "offset", msg.Offset,
 			"attempt", attempt, "retry_in", delay)

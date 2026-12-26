@@ -64,17 +64,18 @@ Every chi router starts a server span per request, named after the route pattern
 path, which carries ids), through `otelchi`; the W3C `traceparent` header of an incoming request is
 honoured. The A2A adapter's own `otel.Tracer` spans now have a real provider behind them.
 
-**Not propagated across Kafka.** The `outbox` table has no `headers` column, so the relay publishes
-only the CloudEvents `content-type` header: no `traceparent`/`tracestate` leaves with an event, and a
-consumer's span starts a new trace. Adding it needs a migration and is not part of
-[ADR 0011](/docs/adr/0011-adopt-the-fleet-observability-standard).
+The outbox write stores the W3C trace context in the row's payload envelope; the relay sends it as
+`traceparent`/`tracestate` headers under one producer span per message, and every consumed message has a
+consumer span. Every Postgres pool is traced (server error text redacted, SQLSTATE kept) and reports
+pool stats; retail-network calls have client spans; each MCP tool call and A2A skill has one span.
+See [ADR 0016](/docs/adr/0016-fleet-observability-standard-v2).
 
 ## Logs
 
 One JSON line per event (`slog`, stdout), level via `LOG_LEVEL`. A record written with a context that
 carries a span (the `*Context` slog calls, which the request log uses) also carries `trace_id` and
-`span_id`; a record written outside a request (boot, shutdown, the relay and the consumers) carries
-neither.
+`span_id`; a record written outside a request or a consumed message (boot, shutdown, the relay loop)
+carries neither. Error texts are value-free: Postgres and decode errors never quote their input.
 
 ### HTTP
 

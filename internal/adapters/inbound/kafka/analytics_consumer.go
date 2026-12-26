@@ -13,6 +13,7 @@ import (
 
 	"github.com/claudioed/returns-processing/internal/adapters/kafka/cloudevents"
 	"github.com/claudioed/returns-processing/internal/analytics/report"
+	"github.com/claudioed/returns-processing/internal/application/errdesc"
 )
 
 // skipWarnEvery bounds the WARN lines for skipped (non-CloudEvents) messages:
@@ -190,7 +191,8 @@ func (c *AnalyticsConsumer) HandleMessage(ctx context.Context, msg kafkago.Messa
 func toReportEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 	var d analyticsData
 	if err := evt.DataAs(&d); err != nil {
-		return report.Event{}, fmt.Errorf("decode %s data: %w", kind, err)
+		// DataAs errors quote the whole payload: describe, never wrap.
+		return report.Event{}, fmt.Errorf("%w: decode %s data: %s", errBadPayload, kind, errdesc.Decode(evt.Data(), &d))
 	}
 	e := report.Event{Kind: kind, EventID: evt.ID(), At: evt.Time().UTC(), SiteID: d.SiteID, SKU: d.SKU}
 	switch kind {
@@ -213,7 +215,7 @@ func toReportEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 		e.RMAID = d.RMAID
 	}
 	if want := subjectOf(e); want != evt.Subject() {
-		return report.Event{}, fmt.Errorf("%s %s: payload identifies %q but the subject is %q", kind, evt.ID(), want, evt.Subject())
+		return report.Event{}, fmt.Errorf("%w: %s %s: payload identifies %q but the subject is %q", errBadPayload, kind, evt.ID(), want, evt.Subject())
 	}
 	if err := e.Validate(); err != nil {
 		return report.Event{}, err
@@ -251,6 +253,7 @@ func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message, ca
 // is returned (transient: the loop retries the message) so a poison message is
 // never lost.
 func (c *AnalyticsConsumer) deadLetter(ctx context.Context, msg kafkago.Message, cause error) error {
+	failSpan(ctx, cause)
 	defaultLogger(c.Logger).ErrorContext(ctx, "analytics: dead-lettering a message that can never be projected",
 		"error", sanitizeErr(cause), "dlq_topic", c.DLQTopic, "partition", msg.Partition, "offset", msg.Offset)
 	if err := publishDeadLetter(ctx, c.DLQ, c.DLQTopic, msg, cause); err != nil {
