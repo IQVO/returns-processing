@@ -41,6 +41,7 @@ import (
 	inboundmcp "github.com/claudioed/returns-processing/internal/adapters/inbound/mcp"
 	"github.com/claudioed/returns-processing/internal/adapters/outbound/postgres"
 	"github.com/claudioed/returns-processing/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/returns-processing/internal/application/errdesc"
 	"github.com/claudioed/returns-processing/internal/application/usecases"
 )
 
@@ -169,7 +170,7 @@ func newLogger(level string) *slog.Logger {
 	default:
 		lvl = slog.LevelInfo
 	}
-	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})))
+	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl, ReplaceAttr: errdesc.ReplaceAttr})))
 }
 
 func getenv(key, fallback string) string {

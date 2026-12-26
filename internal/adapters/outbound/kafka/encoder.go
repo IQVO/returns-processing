@@ -12,6 +12,7 @@ import (
 	"fmt"
 
 	"github.com/claudioed/returns-processing/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/returns-processing/internal/application/errdesc"
 	"github.com/claudioed/returns-processing/internal/application/outbox"
 )
 
@@ -120,7 +121,7 @@ func (e *Encoder) destinations() []destination {
 func (e *Encoder) Encode(row outbox.Row) (msgs []outbox.Message, cause string, ok bool) {
 	var env claimed
 	if err := json.Unmarshal(row.Payload, &env); err != nil {
-		return nil, fmt.Sprintf("malformed outbox payload: %v", err), false
+		return nil, fmt.Sprintf("malformed outbox payload: %s", errdesc.Describe(err)), false
 	}
 	if !published[row.AggregType][env.Type] {
 		return nil, fmt.Sprintf("%s.%s is not a published event of ADR 0004", row.AggregType, env.Type), false
@@ -149,7 +150,7 @@ func (e *Encoder) message(row outbox.Row, env claimed, d destination) (outbox.Me
 		Data:      env.Data,
 	})
 	if err != nil {
-		return outbox.Message{}, fmt.Sprintf("unencodable %s.%s row: %v", row.AggregType, env.Type, err), false
+		return outbox.Message{}, fmt.Sprintf("unencodable %s.%s row: %s", row.AggregType, env.Type, errdesc.Describe(err)), false
 	}
 	ct := cloudevents.ContentTypeHeader()
 	headers := []outbox.Header{{Key: ct.Key, Value: string(ct.Value)}}
