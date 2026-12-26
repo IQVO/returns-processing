@@ -82,6 +82,8 @@ func (e *Encoder) analyticsTopic() string {
 type claimed struct {
 	Type string          `json:"type"`
 	Data json.RawMessage `json:"data"`
+	// Trace is the W3C context the write stored (ADR 0016).
+	Trace map[string]string `json:"trace"`
 }
 
 // destination is one topic a row is published to, with the CloudEvents
@@ -150,6 +152,12 @@ func (e *Encoder) message(row outbox.Row, env claimed, d destination) (outbox.Me
 		return outbox.Message{}, fmt.Sprintf("unencodable %s.%s row: %v", row.AggregType, env.Type, err), false
 	}
 	ct := cloudevents.ContentTypeHeader()
+	headers := []outbox.Header{{Key: ct.Key, Value: string(ct.Value)}}
+	for _, key := range []string{"traceparent", "tracestate"} {
+		if v := env.Trace[key]; v != "" {
+			headers = append(headers, outbox.Header{Key: key, Value: v})
+		}
+	}
 	return outbox.Message{
 		EventID:    row.EventID,
 		Topic:      d.topic,
@@ -158,7 +166,7 @@ func (e *Encoder) message(row outbox.Row, env claimed, d destination) (outbox.Me
 		Key:        []byte(row.AggregID),
 		DataSchema: cloudevents.DataSchema(d.stream, env.Type, schemaVersion),
 		Value:      value,
-		Headers:    []outbox.Header{{Key: ct.Key, Value: string(ct.Value)}},
+		Headers:    headers,
 	}, "", true
 }
 

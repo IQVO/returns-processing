@@ -11,17 +11,10 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
-	"github.com/riandyrn/otelchi"
-	otelchimetric "github.com/riandyrn/otelchi/metric"
 
 	"github.com/claudioed/returns-processing/internal/adapters/inbound/requestlog"
 	"github.com/claudioed/returns-processing/internal/application/usecases"
 )
-
-// defaultServiceName names the server span and the request-duration histogram
-// when a Server does not carry the service name of its binary.
-const defaultServiceName = "returns-processing"
 
 // Server holds the use cases the handlers call.
 type Server struct {
@@ -53,42 +46,13 @@ type Server struct {
 	ServiceName string
 }
 
-// observe mounts the fleet observability middleware (ADR 0011), in the
-// standard order: RequestID, otelchi (server span named after the route
-// pattern), the request-duration histogram, RequestLogger. telemetry.Setup
-// must have run before the router is built: otelchimetric binds the global
-// MeterProvider at construction.
-func observe(r *chi.Mux, logger *slog.Logger, serviceName string) {
-	if serviceName == "" {
-		serviceName = defaultServiceName
-	}
-	r.Use(middleware.RequestID)
-	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
-	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
-	// traces free of health-check noise.
-	r.Use(otelchi.Middleware(serviceName, otelchi.WithChiRoutes(r),
-		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/healthz" })))
-	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName))
-	r.Use(func(next http.Handler) http.Handler {
-		instrumented := requestDuration(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if req.URL.Path == "/healthz" {
-				next.ServeHTTP(w, req)
-				return
-			}
-			instrumented.ServeHTTP(w, req)
-		})
-	})
-	r.Use(requestlog.RequestLogger(logger))
-}
-
 // NewRouter builds the chi router for every endpoint of apis/openapi.yaml
 // (.claude/rules/rest-api.md). rejectNUL wraps the whole tree OUTSIDE the
 // idempotency group, so a NUL request is refused before idempotency records
 // anything.
 func NewRouter(s *Server) http.Handler {
 	r := chi.NewRouter()
-	observe(r, s.Logger, s.ServiceName)
+	requestlog.UseObservability(r, s.Logger, s.ServiceName)
 	r.Use(recoverPanic)
 	r.Use(rejectNUL)
 

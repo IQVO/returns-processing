@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/claudioed/returns-processing/internal/application/outbox"
 	"github.com/claudioed/returns-processing/internal/domain/disposition"
@@ -102,12 +103,18 @@ func (o *Outbox) insert(ctx context.Context, rows []row) error {
 	if len(rows) == 0 {
 		return nil
 	}
+	trace := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, trace)
 	return inTx(ctx, o.pool, func(q querier) error {
 		for _, r := range rows {
+			payload, err := outbox.WithTrace(r.payload, trace)
+			if err != nil {
+				return err
+			}
 			if _, err := q.Exec(ctx, `
 				INSERT INTO outbox (event_id, aggreg_type, aggreg_id, payload, occurred_at)
 				VALUES ($1, $2, $3, $4, $5)
-			`, r.eventID, r.aggregType, r.aggregID, r.payload, r.occurredAt.UTC()); err != nil {
+			`, r.eventID, r.aggregType, r.aggregID, payload, r.occurredAt.UTC()); err != nil {
 				return fmt.Errorf("enqueue outbox %s row: %w", r.aggregType, err)
 			}
 		}

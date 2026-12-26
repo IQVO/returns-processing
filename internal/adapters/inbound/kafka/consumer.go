@@ -10,6 +10,7 @@ import (
 	kafkago "github.com/segmentio/kafka-go"
 
 	"github.com/claudioed/returns-processing/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/returns-processing/internal/application/errdesc"
 	"github.com/claudioed/returns-processing/internal/application/usecases"
 )
 
@@ -145,7 +146,8 @@ func (c *Consumer) HandleMessage(ctx context.Context, value []byte) error {
 func decodeData[T any](e ce.Event) (T, error) {
 	var v T
 	if err := e.DataAs(&v); err != nil {
-		return v, fmt.Errorf("%w: %w", errBadPayload, err)
+		// DataAs errors quote the whole payload: describe, never wrap.
+		return v, fmt.Errorf("%w: %s", errBadPayload, errdesc.Decode(e.Data(), &v))
 	}
 	return v, nil
 }

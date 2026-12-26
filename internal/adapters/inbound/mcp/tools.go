@@ -130,7 +130,7 @@ func (d Deps) getReturn(ctx context.Context, in getReturnInput) (returnView, err
 	}
 	v, err := d.GetReturn.Execute(ctx, id)
 	if err != nil {
-		return returnView{}, mapError(err, "rma-not-found", "return authorization not found")
+		return returnView{}, mapError(ctx, err, "rma-not-found", "return authorization not found")
 	}
 	return toReturnView(v), nil
 }
@@ -142,7 +142,7 @@ func (d Deps) listReturnsByOrder(ctx context.Context, in listReturnsByOrderInput
 	}
 	list, err := d.ListByOrder.Execute(ctx, orderID)
 	if err != nil {
-		return returnsByOrderView{}, mapError(err, "internal-error", "")
+		return returnsByOrderView{}, mapError(ctx, err, "internal-error", "")
 	}
 	out := returnsByOrderView{Items: make([]returnView, 0, len(list))}
 	for _, v := range list {
@@ -159,12 +159,12 @@ func (d Deps) getDispositionPolicy(ctx context.Context, in getDispositionPolicyI
 	if in.Version > 0 {
 		p, err = d.GetPolicy.Version(ctx, in.Version)
 		if err != nil {
-			return policyView{}, mapError(err, "policy-not-found", "no disposition policy version "+strconv.FormatInt(in.Version, 10)+" exists")
+			return policyView{}, mapError(ctx, err, "policy-not-found", "no disposition policy version "+strconv.FormatInt(in.Version, 10)+" exists")
 		}
 	} else {
 		p, err = d.GetPolicy.Execute(ctx)
 		if err != nil {
-			return policyView{}, mapError(err, "policy-not-found", "no disposition policy version exists yet")
+			return policyView{}, mapError(ctx, err, "policy-not-found", "no disposition policy version exists yet")
 		}
 	}
 	return toPolicyView(p), nil

@@ -1,10 +1,12 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 
+	"github.com/claudioed/returns-processing/internal/application/errdesc"
 	"github.com/claudioed/returns-processing/internal/application/ports"
 )
 
@@ -22,13 +24,13 @@ func toolError(slug, detail string) error {
 // (which resource was addressed: rma-not-found, policy-not-found); anything
 // else is logged and reported generically so infrastructure details (DSNs,
 // SQL) never reach the model.
-func mapError(err error, notFoundSlug, notFoundDetail string) error {
+func mapError(ctx context.Context, err error, notFoundSlug, notFoundDetail string) error {
 	if errors.Is(err, ports.ErrNotFound) {
 		if notFoundDetail == "" {
 			notFoundDetail = err.Error()
 		}
 		return toolError(notFoundSlug, notFoundDetail)
 	}
-	slog.Error("mcp tool failed with an unexpected error", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "mcp tool failed with an unexpected error", "error", logReplacer.Replace(errdesc.Describe(err)))
 	return toolError("internal-error", "an unexpected internal error occurred")
 }

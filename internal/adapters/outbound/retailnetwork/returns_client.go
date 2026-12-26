@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
 	"github.com/claudioed/returns-processing/internal/application/views"
 )
 
@@ -57,6 +59,10 @@ func newReturnsClient(baseURL, vendorID string, httpClient *http.Client, logger 
 	if logger == nil {
 		logger = slog.Default()
 	}
+	// A copy: the caller's client keeps its own transport.
+	traced := *httpClient
+	traced.Transport = otelhttp.NewTransport(httpClient.Transport)
+	httpClient = &traced
 	return &returnsClient{baseURL: baseURL, vendorID: vendorID, http: httpClient, logger: logger}, nil
 }
 
@@ -251,7 +257,10 @@ func (c *returnsClient) refusal(method, path string, status int, raw []byte) err
 	if detail == "" {
 		detail = string(raw)
 	}
-	err := fmt.Errorf("retail-network: %s %s answered %d %s: %s", method, path, status, p.Type, detail)
+	var err error = &answerError{
+		text:   fmt.Sprintf("retail-network: %s %s answered %d %s: %s", method, path, status, p.Type, detail),
+		reason: fmt.Sprintf("retail-network answered %d", status),
+	}
 	switch status {
 	case http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity:
 		released := method == http.MethodPost && path == returnOutcomesPath && returnOutcomeRefusals.retryable(p.Type)
@@ -260,3 +269,10 @@ func (c *returnsClient) refusal(method, path string, status int, raw []byte) err
 		return err
 	}
 }
+
+// answerError is a non-2xx answer. Its text quotes the response body, so logs
+// use LogReason (ADR 0016).
+type answerError struct{ text, reason string }
+
+func (e *answerError) Error() string     { return e.text }
+func (e *answerError) LogReason() string { return e.reason }
