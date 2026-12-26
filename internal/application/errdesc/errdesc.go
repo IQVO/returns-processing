@@ -6,7 +6,9 @@ package errdesc
 import (
 	"encoding/json"
 	"errors"
+	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -14,6 +16,26 @@ import (
 // Describe returns err's text with every quoting cause replaced by a value-free
 // description; the wrapping context is kept. "" for a nil error.
 func Describe(err error) string {
+	text := describe(err)
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		// A request URL carries its query string and userinfo.
+		text = strings.ReplaceAll(text, strconv.Quote(urlErr.URL), strconv.Quote(bareURL(urlErr.URL)))
+	}
+	return text
+}
+
+// bareURL is raw without its query, fragment and userinfo.
+func bareURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "redacted"
+	}
+	u.RawQuery, u.Fragment, u.User = "", "", nil
+	return u.String()
+}
+
+func describe(err error) string {
 	if err == nil {
 		return ""
 	}
@@ -53,6 +75,10 @@ func classify(err error) (string, error) {
 		// Value is "number 1e9" for numbers: keep the JSON kind only.
 		kind, _, _ := strings.Cut(mismatch.Value, " ")
 		return "JSON field " + mismatch.Field + " cannot hold a " + kind, mismatch
+	}
+	var number *strconv.NumError
+	if errors.As(err, &number) {
+		return "invalid number: " + number.Err.Error(), number
 	}
 	var stamp *time.ParseError
 	if errors.As(err, &stamp) {

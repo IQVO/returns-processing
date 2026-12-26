@@ -89,9 +89,18 @@ func recoverPanic(next http.Handler) http.Handler {
 			if err, ok := rec.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 				panic(rec)
 			}
-			slog.ErrorContext(r.Context(), "handler panicked", "panic", logSafe(fmt.Sprint(rec)), "method", logSafe(r.Method), "path", logSafe(r.URL.Path))
+			slog.ErrorContext(r.Context(), "handler panicked", "panic", logSafe(panicText(rec)), "method", logSafe(r.Method), "path", logSafe(r.URL.Path))
 			writeProblem(w, r, internalProblem, "an unexpected error occurred")
 		}()
 		next.ServeHTTP(w, r)
 	})
+}
+
+// panicText is the logged form of a recovered value; an error goes through
+// errdesc like every other logged error.
+func panicText(rec any) string {
+	if err, ok := rec.(error); ok {
+		return errdesc.Describe(err)
+	}
+	return fmt.Sprint(rec)
 }

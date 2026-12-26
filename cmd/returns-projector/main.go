@@ -49,6 +49,7 @@ import (
 	"github.com/claudioed/returns-processing/internal/adapters/outbound/analyticsstore"
 	outboundkafka "github.com/claudioed/returns-processing/internal/adapters/outbound/kafka"
 	"github.com/claudioed/returns-processing/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/returns-processing/internal/application/errdesc"
 )
 
 // shutdownTimeout bounds the admin server drain and the wait for the consumer
@@ -261,5 +262,5 @@ func newLoggerTo(w io.Writer, level string) *slog.Logger {
 	default:
 		lvl = slog.LevelInfo
 	}
-	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: lvl})))
+	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: lvl, ReplaceAttr: errdesc.ReplaceAttr})))
 }
